@@ -2,6 +2,7 @@
 // Licensed under the Six Labors Split License.
 
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace SixLabors.Fonts.Unicode;
 
@@ -98,6 +99,11 @@ internal sealed class BidiAlgorithm
     /// Re-usable list of level runs
     /// </summary>
     private readonly List<LevelRun> levelRuns = new();
+
+    /// <summary>
+    /// Reusable storage for looking up level runs by their paragraph-relative start index.
+    /// </summary>
+    private ArrayBuilder<int> levelRunIndices;
 
     /// <summary>
     /// Mapping for the current isolating sequence, built
@@ -226,6 +232,7 @@ internal sealed class BidiAlgorithm
         this.isolatePairs.Clear();
         this.workingTypesBuffer.Clear();
         this.levelRuns.Clear();
+        this.levelRunIndices.Clear();
         this.resolvedLevelsBuffer.Clear();
 
         // Setup original types and working types
@@ -660,7 +667,7 @@ internal sealed class BidiAlgorithm
     /// <param name="start">The index of the start of the run (in x9 removed units)</param>
     /// <param name="length">The length of the run (in x9 removed units)</param>
     /// <param name="level">The level of the run</param>
-    private void AddLevelRun(int start, int length, int level)
+    private void AddLevelRun(int start, int length, sbyte level)
     {
         // Get original indices to first and last character in this run
         int firstCharIndex = this.MapX9(start);
@@ -708,11 +715,11 @@ internal sealed class BidiAlgorithm
     /// </summary>
     private void FindLevelRuns()
     {
-        int currentLevel = -1;
+        sbyte currentLevel = -1;
         int runStart = 0;
         for (int i = 0; i < this.x9Map.Length; ++i)
         {
-            int level = this.ResolvedLevels[this.MapX9(i)];
+            sbyte level = this.ResolvedLevels[this.MapX9(i)];
             if (level != currentLevel)
             {
                 if (currentLevel != -1)
@@ -733,75 +740,60 @@ internal sealed class BidiAlgorithm
     }
 
     /// <summary>
-    /// Given a character index, find the level run that starts at that position
+    /// Assembles and processes isolating run sequences in order of their first level run.
     /// </summary>
-    /// <param name="index">The index into the original (unmapped) data</param>
-    /// <returns>The index of the run that starts at that index</returns>
-    private int FindRunForIndex(int index)
-    {
-        for (int i = 0; i < this.levelRuns.Count; i++)
-        {
-            // Passed index is for the original non-x9 filtered data, however
-            // the level run ranges are for the x9 filtered data.  Convert before
-            // comparing
-            if (this.MapX9(this.levelRuns[i].Start) == index)
-            {
-                return i;
-            }
-        }
-
-        throw new InvalidOperationException("Internal error");
-    }
-
-    /// <summary>
-    /// Determine and the process all isolated run sequences
-    /// </summary>
+    /// <remarks>
+    /// A sequence can span nonadjacent level runs. Joining their X9 map slices gives the
+    /// weak, neutral, and implicit rules a single sequence of original character indices.
+    /// </remarks>
     private void ProcessIsolatedRunSequences()
     {
-        // Find all runs with the same level
         this.FindLevelRuns();
+        Span<LevelRun> runs = CollectionsMarshal.AsSpan(this.levelRuns);
+        Span<int> runIndices = default;
 
-        // Process them one at a time by first building
-        // a mapping using slices from the x9 map for each
-        // run section that needs to be joined together to
-        // form an complete run.  That full run mapping
-        // will be placed in _isolatedRunMapping and then
-        // processed by ProcessIsolatedRunSequence().
-        while (this.levelRuns.Count > 0)
+        // Keep level-run indices stable so consuming a run never shifts the remaining runs.
+        for (int sequenceStart = 0; sequenceStart < runs.Length; sequenceStart++)
         {
-            // Clear the mapping
-            this.isolatedRunMapping.Clear();
+            ref readonly LevelRun firstRun = ref runs[sequenceStart];
+            if (firstRun.IsConsumed)
+            {
+                continue;
+            }
 
-            // Combine mappings from this run and all runs that continue on from it
-            int runIndex = 0;
+            this.isolatedRunMapping.Clear();
+            int runIndex = sequenceStart;
             BidiCharacterType eos;
-            BidiCharacterType sos = this.levelRuns[0].Sos;
-            int level = this.levelRuns[0].Level;
             while (true)
             {
-                // Get the run
-                LevelRun r = this.levelRuns[runIndex];
+                ref readonly LevelRun run = ref runs[runIndex];
+                eos = run.Eos;
+                this.isolatedRunMapping.Add(this.x9Map.AsSlice(run.Start, run.Length));
 
-                // The eos of the isolating run is the eos of the
-                // last level run that comprises it.
-                eos = r.Eos;
-
-                // Remove this run as we've now processed it
-                this.levelRuns.RemoveAt(runIndex);
-
-                // Add the x9 map indices for the run range to the mapping
-                // for this isolated run
-                this.isolatedRunMapping.Add(this.x9Map.AsSlice(r.Start, r.Length));
-
-                // Get the last character and see if it's an isolating run with a matching
-                // PDI and concatenate that run to this one
+                // BD13 continues a run that ends in an isolate initiator with a matching PDI.
+                // Use the original type because an explicit override can replace the working type.
                 int lastCharacterIndex = this.isolatedRunMapping[this.isolatedRunMapping.Length - 1];
                 BidiCharacterType lastType = this.originalTypes[lastCharacterIndex];
                 if ((lastType == BidiCharacterType.LeftToRightIsolate || lastType == BidiCharacterType.RightToLeftIsolate || lastType == BidiCharacterType.FirstStrongIsolate) &&
-                        this.isolatePairs.TryGetValue(lastCharacterIndex, out int nextRunIndex))
+                    this.isolatePairs.TryGetValue(lastCharacterIndex, out int continuationIndex))
                 {
-                    // Find the continuing run index
-                    runIndex = this.FindRunForIndex(nextRunIndex);
+                    if (runIndices.IsEmpty)
+                    {
+                        // Isolate pairs use original character indices, while level-run starts
+                        // are offsets in the X9-filtered text. Translate starts before indexing.
+                        // Only run starts need entries because BD13 continues at a run that starts
+                        // with the matching PDI.
+                        runIndices = this.levelRunIndices.Add(this.originalTypes.Length, clear: false).Span;
+                        for (int i = 0; i < runs.Length; i++)
+                        {
+                            runIndices[this.MapX9(runs[i].Start)] = i;
+                        }
+                    }
+
+                    // The matching PDI follows its initiator. The outer loop will skip this
+                    // run because it already belongs to the sequence we are assembling.
+                    runIndex = runIndices[continuationIndex];
+                    runs[runIndex].IsConsumed = true;
                 }
                 else
                 {
@@ -809,8 +801,8 @@ internal sealed class BidiAlgorithm
                 }
             }
 
-            // Process this isolated run
-            this.ProcessIsolatedRunSequence(sos, eos, level);
+            // X10 takes sos from the first run and eos from the final run in the sequence.
+            this.ProcessIsolatedRunSequence(firstRun.Sos, eos, firstRun.Level);
         }
     }
 
@@ -900,29 +892,22 @@ internal sealed class BidiAlgorithm
             }
         }
 
-        // Rule W2
+        // Rule W2. Carry the nearest strong type forward through this sequence.
+        // Converting EN to AN leaves it weak, so the conversion cannot change that state.
         if (hasEN)
         {
+            BidiCharacterType prevStrongType = sos;
             for (i = 0; i < this.runLength; i++)
             {
-                if (this.runResolvedTypes[i] == BidiCharacterType.EuropeanNumber)
+                ref BidiCharacterType t = ref this.runResolvedTypes[i];
+                if (t is BidiCharacterType.LeftToRight or BidiCharacterType.RightToLeft or BidiCharacterType.ArabicLetter)
                 {
-                    for (int j = i - 1; j >= 0; j--)
-                    {
-                        BidiCharacterType t = this.runResolvedTypes[j];
-                        if (t is BidiCharacterType.LeftToRight
-                            or BidiCharacterType.RightToLeft
-                            or BidiCharacterType.ArabicLetter)
-                        {
-                            if (t == BidiCharacterType.ArabicLetter)
-                            {
-                                this.runResolvedTypes[i] = BidiCharacterType.ArabicNumber;
-                                hasAN = true;
-                            }
-
-                            break;
-                        }
-                    }
+                    prevStrongType = t;
+                }
+                else if (t == BidiCharacterType.EuropeanNumber && prevStrongType == BidiCharacterType.ArabicLetter)
+                {
+                    t = BidiCharacterType.ArabicNumber;
+                    hasAN = true;
                 }
             }
         }
@@ -1572,25 +1557,42 @@ internal sealed class BidiAlgorithm
     /// Provides information about a level run - a continuous
     /// sequence of equal levels.
     /// </summary>
-    private readonly struct LevelRun
+    private struct LevelRun
     {
-        public LevelRun(int start, int length, int level, BidiCharacterType sos, BidiCharacterType eos)
+        /// <summary>
+        /// Initializes a new instance of the <see cref="LevelRun"/> struct.
+        /// </summary>
+        /// <param name="start">The starting index in the X9 map.</param>
+        /// <param name="length">The number of characters in the run.</param>
+        /// <param name="level">The resolved embedding level for the run.</param>
+        /// <param name="sos">The direction at the start of the run.</param>
+        /// <param name="eos">The direction at the end of the run.</param>
+        public LevelRun(int start, int length, sbyte level, BidiCharacterType sos, BidiCharacterType eos)
         {
             this.Start = start;
             this.Length = length;
             this.Level = level;
             this.Sos = sos;
             this.Eos = eos;
+            this.IsConsumed = false;
         }
 
         public int Start { get; }
 
         public int Length { get; }
 
-        public int Level { get; }
-
         public BidiCharacterType Sos { get; }
 
         public BidiCharacterType Eos { get; }
+
+        /// <summary>
+        /// Gets the resolved embedding level, which fits in a signed byte.
+        /// </summary>
+        public sbyte Level { get; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether an earlier level run continued into this run.
+        /// </summary>
+        public bool IsConsumed { get; set; }
     }
 }
