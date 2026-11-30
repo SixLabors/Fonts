@@ -195,7 +195,12 @@ internal sealed class LookupTable
     /// <param name="reader">The big endian binary reader.</param>
     /// <param name="offset">The offset to the beginning of the subtable.</param>
     /// <returns>The loaded <see cref="LookupSubTable"/>.</returns>
-    private static LookupSubTable LoadLookupSubTable(ushort lookupType, LookupFlags lookupFlags, ushort markFilteringSet, BigEndianBinaryReader reader, long offset)
+    private static LookupSubTable LoadLookupSubTable(
+        ushort lookupType,
+        LookupFlags lookupFlags,
+        ushort markFilteringSet,
+        BigEndianBinaryReader reader,
+        long offset)
         => lookupType switch
         {
             1 => LookupType1SubTable.Load(reader, offset, lookupFlags, markFilteringSet),

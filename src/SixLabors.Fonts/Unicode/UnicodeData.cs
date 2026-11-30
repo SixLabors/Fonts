@@ -58,13 +58,15 @@ internal static class UnicodeData
     public static UnicodeCategory GetUnicodeCategory(uint codePoint) => (UnicodeCategory)LazyCategoryTrie.Value.Get(codePoint);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static IndicConjunctBreakClass GetIndicConjunctBreakClass(uint codePoint) => (IndicConjunctBreakClass)LazyIndicConjunctBreakTrie.Value.Get(codePoint);
+    public static IndicConjunctBreakClass GetIndicConjunctBreakClass(uint codePoint)
+        => (IndicConjunctBreakClass)LazyIndicConjunctBreakTrie.Value.Get(codePoint);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static IndicSyllabicCategory GetIndicSyllabicCategory(uint codePoint) => (IndicSyllabicCategory)LazyIndicSyllabicCategoryTrie.Value.Get(codePoint);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static IndicPositionalCategory GetIndicPositionalCategory(uint codePoint) => (IndicPositionalCategory)LazyIndicPositionalCategoryTrie.Value.Get(codePoint);
+    public static IndicPositionalCategory GetIndicPositionalCategory(uint codePoint)
+        => (IndicPositionalCategory)LazyIndicPositionalCategoryTrie.Value.Get(codePoint);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static VerticalOrientationType GetVerticalOrientation(uint codePoint) => (VerticalOrientationType)LazyVerticalOrientationTrie.Value.Get(codePoint);

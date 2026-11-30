@@ -315,12 +315,22 @@ internal static partial class TextLayout
                                 if (isHorizontalLayout || shouldRotate)
                                 {
                                     glyphAdvance = spaceMetrics.AdvanceWidth * options.TabWidth;
-                                    glyphStorage[sliceStart] = new(glyph, (ushort)glyphAdvance, metricsSpan[0].AdvanceHeight, metricsSpan[0].Offset, metricsSpan[0].TextRun);
+                                    glyphStorage[sliceStart] = new(
+                                        glyph,
+                                        (ushort)glyphAdvance,
+                                        metricsSpan[0].AdvanceHeight,
+                                        metricsSpan[0].Offset,
+                                        metricsSpan[0].TextRun);
                                 }
                                 else
                                 {
                                     glyphAdvance = spaceMetrics.AdvanceHeight * options.TabWidth;
-                                    glyphStorage[sliceStart] = new(glyph, metricsSpan[0].AdvanceWidth, (ushort)glyphAdvance, metricsSpan[0].Offset, metricsSpan[0].TextRun);
+                                    glyphStorage[sliceStart] = new(
+                                        glyph,
+                                        metricsSpan[0].AdvanceWidth,
+                                        (ushort)glyphAdvance,
+                                        metricsSpan[0].Offset,
+                                        metricsSpan[0].TextRun);
                                 }
                             }
                         }
@@ -705,7 +715,13 @@ internal static partial class TextLayout
 
         FontRectangle markerBox = FontGlyphMetrics.ShouldSkipGlyphRendering(markerMetric.CodePoint)
             ? FontRectangle.Empty
-            : markerMetric.GetBoundingBox(markerMode, Vector2.Zero, pointSize, anchor.TextRun, Vector2.Zero, new Vector2(markerMetric.AdvanceWidth, markerMetric.AdvanceHeight));
+            : markerMetric.GetBoundingBox(
+                markerMode,
+                Vector2.Zero,
+                pointSize,
+                anchor.TextRun,
+                Vector2.Zero,
+                new Vector2(markerMetric.AdvanceWidth, markerMetric.AdvanceHeight));
 
         // Generated markers are not part of the shaped stream, so the entry owns
         // its single-glyph storage.

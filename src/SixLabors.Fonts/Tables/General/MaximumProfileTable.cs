@@ -40,7 +40,21 @@ internal sealed class MaximumProfileTable : Table
     /// <param name="maxSizeOfInstructions">The maximum byte count for glyph instructions.</param>
     /// <param name="maxComponentElements">The maximum number of components at top level for any composite glyph.</param>
     /// <param name="maxComponentDepth">The maximum levels of recursion.</param>
-    public MaximumProfileTable(ushort numGlyphs, ushort maxPoints, ushort maxContours, ushort maxCompositePoints, ushort maxCompositeContours, ushort maxZones, ushort maxTwilightPoints, ushort maxStorage, ushort maxFunctionDefs, ushort maxInstructionDefs, ushort maxStackElements, ushort maxSizeOfInstructions, ushort maxComponentElements, ushort maxComponentDepth)
+    public MaximumProfileTable(
+        ushort numGlyphs,
+        ushort maxPoints,
+        ushort maxContours,
+        ushort maxCompositePoints,
+        ushort maxCompositeContours,
+        ushort maxZones,
+        ushort maxTwilightPoints,
+        ushort maxStorage,
+        ushort maxFunctionDefs,
+        ushort maxInstructionDefs,
+        ushort maxStackElements,
+        ushort maxSizeOfInstructions,
+        ushort maxComponentElements,
+        ushort maxComponentDepth)
             : this(numGlyphs)
     {
         this.MaxPoints = maxPoints;

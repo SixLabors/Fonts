@@ -215,7 +215,16 @@ internal sealed class UniversalShaper : DefaultShaper
         // Reordering group. The repha feature varies per glyph: syllable setup
         // enables it on each syllable's leading glyphs only, so a repha forms
         // there and nowhere else.
-        this.AddFeature(buffer, index, count, RphfTag, ShapingFeatureFlags.ManualZwj | ShapingFeatureFlags.PerSyllable, false, ClearSubstitutionFlags, RecordRhpf);
+        this.AddFeature(
+            buffer,
+            index,
+            count,
+            RphfTag,
+            ShapingFeatureFlags.ManualZwj | ShapingFeatureFlags.PerSyllable,
+            false,
+            ClearSubstitutionFlags,
+            RecordRhpf);
+
         this.EnableFeature(buffer, index, count, PrefTag, ShapingFeatureFlags.ManualZwj | ShapingFeatureFlags.PerSyllable, ClearSubstitutionFlags, RecordPref);
 
         // These substitutions form the internal pieces of an orthographic unit.

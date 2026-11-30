@@ -342,7 +342,17 @@ public sealed partial class TextBlock
         LineLayout[] lines = new LineLayout[textBox.TextLines.Count];
 
         WordMetrics[] wordMetrics = new WordMetrics[this.LogicalLine.WordSegments.Count];
-        LineLayoutVisitor visitor = new(textBox, this.Options, wrappingLength, graphemes, metrics, lines, this.LogicalLine.WordSegments, wordMetrics, this.Options.Dpi);
+        LineLayoutVisitor visitor = new(
+            textBox,
+            this.Options,
+            wrappingLength,
+            graphemes,
+            metrics,
+            lines,
+            this.LogicalLine.WordSegments,
+            wordMetrics,
+            this.Options.Dpi);
+
         TextLayout.LayoutText(textBox, this.Options, wrappingLength, ref visitor);
 
         return lines;

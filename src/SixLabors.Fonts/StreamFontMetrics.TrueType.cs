@@ -84,7 +84,13 @@ internal partial class StreamFontMetrics
         return interpreter;
     }
 
-    internal TrueTypeHintingResult ApplyTrueTypeHinting(HintingMode hintingMode, FontGlyphMetrics metrics, ref GlyphVector glyphVector, in GlyphVector unscaled, Vector2 scaleXY, float pixelSize)
+    internal TrueTypeHintingResult ApplyTrueTypeHinting(
+        HintingMode hintingMode,
+        FontGlyphMetrics metrics,
+        ref GlyphVector glyphVector,
+        in GlyphVector unscaled,
+        Vector2 scaleXY,
+        float pixelSize)
     {
         if (hintingMode == HintingMode.None || this.outlineType != OutlineType.TrueType)
         {
@@ -145,7 +151,19 @@ internal partial class StreamFontMetrics
             Vector2 unscaledPp3 = new(0, unscaledBounds.Max.Y + metrics.TopSideBearing);
             Vector2 unscaledPp4 = new(0, unscaledPp3.Y - metrics.AdvanceHeight);
 
-            if (!GlyphVector.Hint(hintingMode, ref glyphVector, in unscaled, interpreter, pp1, pp2, pp3, pp4, unscaledPp1, unscaledPp2, unscaledPp3, unscaledPp4))
+            if (!GlyphVector.Hint(
+                hintingMode,
+                ref glyphVector,
+                in unscaled,
+                interpreter,
+                pp1,
+                pp2,
+                pp3,
+                pp4,
+                unscaledPp1,
+                unscaledPp2,
+                unscaledPp3,
+                unscaledPp4))
             {
                 // The fault, inhibition and dropout state must be read before the interpreter
                 // returns to the pool. A faulted program leaves the glyph unhinted by design;

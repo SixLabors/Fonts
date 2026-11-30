@@ -213,7 +213,13 @@ internal class GPosTable : Table
             // A declared kerning feature owns the run even if no lookup matches.
             // Resolve by tag because a merged lookup can carry a different feature's tag.
             Tag kerningTag = vertical ? VKernTag : KernTag;
-            this.TryGetFeatureLookups(fontMetrics, in kerningTag, shapePlan.Script, shapePlan.LanguageTags, out List<(Tag Feature, ushort Index, LookupTable LookupTable)>? kerningLookups);
+            this.TryGetFeatureLookups(
+                fontMetrics,
+                in kerningTag,
+                shapePlan.Script,
+                shapePlan.LanguageTags,
+                out List<(Tag Feature, ushort Index, LookupTable LookupTable)>? kerningLookups);
+
             if (kerningLookups is not null)
             {
                 kerningFallback = null;
@@ -231,13 +237,22 @@ internal class GPosTable : Table
         for (int g = 0; g < groups.Count; g++)
         {
             ShapePlanStageGroup<LookupTable> group = groups[g];
-            List<(Tag Feature, ushort Index, LookupTable LookupTable, uint Mask, bool AutoZwnj, bool AutoZwj, bool Random, bool PerSyllable)> merged = group.Lookups;
+            List<(Tag Feature, ushort Index, LookupTable LookupTable, uint Mask,
+                bool AutoZwnj, bool AutoZwj, bool Random, bool PerSyllable)> merged = group.Lookups;
 
             shapingStages[group.Start].PreProcessFeature(shapePlan, buffer, index, count);
 
             for (int m = 0; m < merged.Count; m++)
             {
-                (Tag feature, ushort _, LookupTable featureLookupTable, uint featureMask, bool autoZwnj, bool autoZwj, bool random, bool perSyllable) = merged[m];
+                (
+                    Tag feature,
+                    ushort _,
+                    LookupTable featureLookupTable,
+                    uint featureMask,
+                    bool autoZwnj,
+                    bool autoZwj,
+                    bool random,
+                    bool perSyllable) = merged[m];
 
                 // Skip the whole lookup when its mask reaches no record, or when
                 // its coverage cannot intersect any glyph id the buffer has ever
@@ -617,8 +632,17 @@ internal class GPosTable : Table
                 bool isVertical = AdvancedTypographicUtils.IsVerticalGlyph(buffer[currentIndex].CodePoint, buffer.TextOptions.LayoutMode);
                 if (isVertical)
                 {
-                    AdvancedTypographicUtils.GetVerticalOrigin(buffer.MetricsAt(currentIndex).Metrics, buffer.UseShapingVerticalOrigin, out int markOriginX, out int markOriginY);
-                    AdvancedTypographicUtils.GetVerticalOrigin(buffer.MetricsAt(j).Metrics, buffer.UseShapingVerticalOrigin, out int baseOriginX, out int baseOriginY);
+                    AdvancedTypographicUtils.GetVerticalOrigin(
+                        buffer.MetricsAt(currentIndex).Metrics,
+                        buffer.UseShapingVerticalOrigin,
+                        out int markOriginX,
+                        out int markOriginY);
+
+                    AdvancedTypographicUtils.GetVerticalOrigin(
+                        buffer.MetricsAt(j).Metrics,
+                        buffer.UseShapingVerticalOrigin,
+                        out int baseOriginX,
+                        out int baseOriginY);
 
                     // OpenType mark attachment replaces the mark offset with its
                     // anchor delta. Origins are applied only when the result is

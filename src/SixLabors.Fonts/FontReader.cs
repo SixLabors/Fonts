@@ -208,7 +208,10 @@ internal sealed class FontReader : IDisposable
     /// <param name="reader">The reader on success.</param>
     /// <param name="header">The table directory entry on success.</param>
     /// <returns>Whether the table directory contains the requested table.</returns>
-    public bool TryGetReaderAtTablePosition(string tableName, [NotNullWhen(returnValue: true)] out BigEndianBinaryReader? reader, [NotNullWhen(returnValue: true)] out TableHeader? header)
+    public bool TryGetReaderAtTablePosition(
+        string tableName,
+        [NotNullWhen(returnValue: true)] out BigEndianBinaryReader? reader,
+        [NotNullWhen(returnValue: true)] out TableHeader? header)
     {
         header = this.GetHeader(tableName);
         if (header is null)

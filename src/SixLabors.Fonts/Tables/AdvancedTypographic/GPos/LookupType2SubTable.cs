@@ -55,7 +55,12 @@ internal static class LookupType2SubTable
         /// <param name="valueFormat2">The value format of the second glyph's record.</param>
         /// <param name="lookupFlags">The lookup qualifiers.</param>
         /// <param name="markFilteringSet">The mark filtering set index.</param>
-        public LookupType2Format1SubTable(CoverageTable coverageTable, PairSetTable[] pairSets, ValueFormat valueFormat2, LookupFlags lookupFlags, ushort markFilteringSet)
+        public LookupType2Format1SubTable(
+            CoverageTable coverageTable,
+            PairSetTable[] pairSets,
+            ValueFormat valueFormat2,
+            LookupFlags lookupFlags,
+            ushort markFilteringSet)
             : base(lookupFlags, markFilteringSet)
         {
             this.coverageTable = coverageTable;

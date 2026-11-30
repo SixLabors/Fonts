@@ -268,7 +268,16 @@ internal class CffGlyphMetrics : FontGlyphMetrics
                 fixedHorizontalScale,
                 fixedVerticalScale);
 
-            if (HintMap.FitInPlace(outline.Points, outline.Verbs, outline.ContourEnds, outline.VerticalStems, outline.HorizontalStems, outline.InitialStemCount, outline.HintRegions, outline.CounterMasks, in options))
+            if (HintMap.FitInPlace(
+                outline.Points,
+                outline.Verbs,
+                outline.ContourEnds,
+                outline.VerticalStems,
+                outline.HorizontalStems,
+                outline.InitialStemCount,
+                outline.HintRegions,
+                outline.CounterMasks,
+                in options))
             {
                 outline.MarkFitted(key.HintingMode == HintingMode.Full);
                 return outline;

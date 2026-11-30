@@ -55,7 +55,14 @@ internal sealed class Format2SubTable : KerningSubTable
     /// <param name="arrayOffset">The byte offset to the kerning value array.</param>
     /// <param name="values">The class-pair kerning values.</param>
     /// <param name="coverage">The coverage flags for this subtable.</param>
-    private Format2SubTable(ushort firstLeftGlyph, ushort[] leftClassOffsets, ushort firstRightGlyph, ushort[] rightClassOffsets, ushort arrayOffset, short[] values, KerningCoverage coverage)
+    private Format2SubTable(
+        ushort firstLeftGlyph,
+        ushort[] leftClassOffsets,
+        ushort firstRightGlyph,
+        ushort[] rightClassOffsets,
+        ushort arrayOffset,
+        short[] values,
+        KerningCoverage coverage)
         : base(coverage)
     {
         this.firstLeftGlyph = firstLeftGlyph;

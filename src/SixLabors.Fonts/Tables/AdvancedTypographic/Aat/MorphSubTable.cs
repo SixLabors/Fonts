@@ -251,7 +251,13 @@ internal abstract partial class MorphSubTable
                 if (extended)
                 {
                     long lookupStart = sections[3];
-                    AatLookupTable?[] lookups = LoadContextualLookups(reader, lookupStart, AatStateTable.GetSectionEnd(lookupStart, end, sections), glyphCount, machine.Entries);
+                    AatLookupTable?[] lookups = LoadContextualLookups(
+                        reader,
+                        lookupStart,
+                        AatStateTable.GetSectionEnd(lookupStart, end, sections),
+                        glyphCount,
+                        machine.Entries);
+
                     return new ExtendedContextualSubTable(coverage, featureFlags, machine, lookups);
                 }
 
@@ -282,7 +288,8 @@ internal abstract partial class MorphSubTable
     /// <param name="vertical">Whether the run uses vertical features.</param>
     /// <returns><see langword="true"/> if the subtable applies to the run.</returns>
     public bool AppliesTo(uint flags, bool vertical)
-        => (flags & this.featureFlags) != 0 && ((this.coverage & CoverageFlags.AllDirections) != 0 || ((this.coverage & CoverageFlags.Vertical) != 0) == vertical);
+        => (flags & this.featureFlags) != 0 &&
+        ((this.coverage & CoverageFlags.AllDirections) != 0 || ((this.coverage & CoverageFlags.Vertical) != 0) == vertical);
 
     /// <summary>
     /// Determines whether this subtable traverses the logical input in reverse.
@@ -367,7 +374,15 @@ internal abstract partial class MorphSubTable
                 glyph.GlyphId = replacement;
                 if (live == buffer.Count)
                 {
-                    buffer.AddGlyph(replacement, glyph.CodePoint, glyph.Direction, glyph.TextRunIndex, glyph.CodePointIndex, glyph.StringIndex, glyph.GraphemeIndex);
+                    buffer.AddGlyph(
+                        replacement,
+                        glyph.CodePoint,
+                        glyph.Direction,
+                        glyph.TextRunIndex,
+                        glyph.CodePointIndex,
+                        glyph.StringIndex,
+                        glyph.GraphemeIndex);
+
                     buffer[live] = glyph;
                 }
                 else

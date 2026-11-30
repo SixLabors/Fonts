@@ -233,7 +233,11 @@ internal sealed class LookupType5Format2SubTable : LookupSubTable
     /// <returns>The loaded <see cref="LookupType5Format2SubTable"/>.</returns>
     public static LookupType5Format2SubTable Load(BigEndianBinaryReader reader, long offset, LookupFlags lookupFlags, ushort markFilteringSet)
     {
-        CoverageTable coverageTable = TableLoadingUtils.LoadSequenceContextFormat2(reader, offset, out ClassDefinitionTable classDefTable, out ClassSequenceRuleSetTable[] classSeqRuleSets);
+        CoverageTable coverageTable = TableLoadingUtils.LoadSequenceContextFormat2(
+            reader,
+            offset,
+            out ClassDefinitionTable classDefTable,
+            out ClassSequenceRuleSetTable[] classSeqRuleSets);
 
         return new LookupType5Format2SubTable(classSeqRuleSets, classDefTable, coverageTable, lookupFlags, markFilteringSet);
     }
@@ -291,7 +295,15 @@ internal sealed class LookupType5Format2SubTable : LookupSubTable
                 continue;
             }
 
-            if (!AdvancedTypographicUtils.MatchClassSequence(iterator, 1, ruleTable.InputSequence, this.classDefinitionTable, lookupMask, false, matchPositions[1..], out int matchEnd))
+            if (!AdvancedTypographicUtils.MatchClassSequence(
+                iterator,
+                1,
+                ruleTable.InputSequence,
+                this.classDefinitionTable,
+                lookupMask,
+                false,
+                matchPositions[1..],
+                out int matchEnd))
             {
                 continue;
             }
@@ -438,7 +450,15 @@ internal sealed class LookupType5Format3SubTable : LookupSubTable
         // glyph, so the match fills every position nested lookups address.
         SkippingGlyphIterator iterator = new(fontMetrics, buffer, index, this.LookupFlags, this.MarkFilteringSet);
         Span<int> matchPositions = buffer.GetContextMatchPositions()[..AdvancedTypographicUtils.MaxContextLength];
-        if (!AdvancedTypographicUtils.MatchCoverageSequence(iterator, this.coverageTables, index, index + count, lookupMask, false, matchPositions, out int matchEnd))
+        if (!AdvancedTypographicUtils.MatchCoverageSequence(
+            iterator,
+            this.coverageTables,
+            index,
+            index + count,
+            lookupMask,
+            false,
+            matchPositions,
+            out int matchEnd))
         {
             return false;
         }

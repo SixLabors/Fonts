@@ -225,7 +225,14 @@ internal sealed class ShapingBuffer
     /// reassigned at each pause invocation. Cleared when a reset changes an option
     /// value captured by the plans.
     /// </summary>
-    private readonly List<(ScriptClass Script, Tag ScriptTag, FontMetrics FontMetrics, string Language, IReadOnlyList<Tag> FeatureTags, bool UsesMetamorphosis, ShapePlan Plan)> planCache = new(4);
+    private readonly List<(
+        ScriptClass Script,
+        Tag ScriptTag,
+        FontMetrics FontMetrics,
+        string Language,
+        IReadOnlyList<Tag> FeatureTags,
+        bool UsesMetamorphosis,
+        ShapePlan Plan)> planCache = new(4);
 
     /// <summary>
     /// The language the cached language tags were resolved for.
@@ -891,7 +898,14 @@ internal sealed class ShapingBuffer
     /// <param name="codePointIndex">The zero-based index within the input codepoint buffer.</param>
     /// <param name="stringIndex">The zero-based char index in the original text.</param>
     /// <param name="graphemeIndex">The zero-based index of the grapheme the glyph belongs to.</param>
-    public void AddGlyph(ushort glyphId, CodePoint codePoint, TextDirection direction, ushort textRunIndex, int codePointIndex, int stringIndex, int graphemeIndex)
+    public void AddGlyph(
+        ushort glyphId,
+        CodePoint codePoint,
+        TextDirection direction,
+        ushort textRunIndex,
+        int codePointIndex,
+        int stringIndex,
+        int graphemeIndex)
     {
         this.glyphDigest.Add(glyphId);
         ref GlyphShapingData slot = ref this.Append();
@@ -1638,7 +1652,13 @@ internal sealed class ShapingBuffer
     /// <param name="featureTags">The effective additional feature tags.</param>
     /// <param name="useMetamorphosis">Whether the span uses AAT substitution.</param>
     /// <returns>The <see cref="ShapePlan"/>.</returns>
-    public ShapePlan GetOrCreatePlan(ScriptClass script, Tag unicodeScriptTag, FontMetrics fontMetrics, CultureInfo culture, IReadOnlyList<Tag> featureTags, bool useMetamorphosis)
+    public ShapePlan GetOrCreatePlan(
+        ScriptClass script,
+        Tag unicodeScriptTag,
+        FontMetrics fontMetrics,
+        CultureInfo culture,
+        IReadOnlyList<Tag> featureTags,
+        bool useMetamorphosis)
     {
         // The plan carries the language system the font's features were selected
         // through, so a plan built for one language cannot stand in for another.
@@ -1649,7 +1669,15 @@ internal sealed class ShapingBuffer
         // cache lookup allocation-free and avoids enumerating tags per segment.
         for (int i = 0; i < this.planCache.Count; i++)
         {
-            (ScriptClass cachedScript, Tag cachedTag, FontMetrics cachedMetrics, string cachedLanguage, IReadOnlyList<Tag> cachedFeatures, bool cachedMetamorphosis, ShapePlan cachedPlan) = this.planCache[i];
+            (
+                ScriptClass cachedScript,
+                Tag cachedTag,
+                FontMetrics cachedMetrics,
+                string cachedLanguage,
+                IReadOnlyList<Tag> cachedFeatures,
+                bool cachedMetamorphosis,
+                ShapePlan cachedPlan) = this.planCache[i];
+
             if (cachedScript == script
                 && cachedTag == unicodeScriptTag
                 && cachedMetamorphosis == useMetamorphosis

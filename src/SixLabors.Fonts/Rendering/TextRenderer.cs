@@ -141,7 +141,14 @@ public class TextRenderer
             // scaled region. Inflating by the scaled line height for the glyph's orientation
             // gives em-box anchored decorations the same tolerance culled text receives, and
             // rejecting here also skips creating the per-glyph text run below.
-            FontRectangle box = metrics.GetBoundingBox(glyphLayoutMode, origin, options.Font.Size, null, Vector2.Zero, new Vector2(metrics.AdvanceWidth, metrics.AdvanceHeight));
+            FontRectangle box = metrics.GetBoundingBox(
+                glyphLayoutMode,
+                origin,
+                options.Font.Size,
+                null,
+                Vector2.Zero,
+                new Vector2(metrics.AdvanceWidth, metrics.AdvanceHeight));
+
             IMetricsHeader metricsHeader = glyphLayoutMode == GlyphLayoutMode.Vertical
                 ? fontMetrics.VerticalMetrics
                 : fontMetrics.HorizontalMetrics;

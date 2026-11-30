@@ -58,7 +58,11 @@ internal static class TableLoadingUtils
     /// <param name="classDefTable">When this method returns, contains the loaded class definition table.</param>
     /// <param name="classSeqRuleSets">When this method returns, contains the array of class sequence rule set tables.</param>
     /// <returns>The coverage table.</returns>
-    internal static CoverageTable LoadSequenceContextFormat2(BigEndianBinaryReader reader, long offset, out ClassDefinitionTable classDefTable, out ClassSequenceRuleSetTable[] classSeqRuleSets)
+    internal static CoverageTable LoadSequenceContextFormat2(
+        BigEndianBinaryReader reader,
+        long offset,
+        out ClassDefinitionTable classDefTable,
+        out ClassSequenceRuleSetTable[] classSeqRuleSets)
     {
         // https://docs.microsoft.com/en-us/typography/opentype/spec/chapter2#sequence-context-format-2-class-based-glyph-contexts
         // Context Positioning Subtable Format 2: Class-based Glyph Contexts.

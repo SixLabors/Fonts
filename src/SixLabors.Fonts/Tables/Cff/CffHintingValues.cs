@@ -34,7 +34,20 @@ internal sealed class CffHintingValues
     /// <param name="stemSnapH">The horizontal stem width family.</param>
     /// <param name="stemSnapV">The vertical stem width family.</param>
     /// <param name="languageGroup">The language group selecting counter treatment.</param>
-    public CffHintingValues(float[] blueValues, float[] otherBlues, float[] familyBlues, float[] familyOtherBlues, float blueScale, float blueShift, float blueFuzz, float expansionFactor, float stdHW, float stdVW, float[] stemSnapH, float[] stemSnapV, int languageGroup)
+    public CffHintingValues(
+        float[] blueValues,
+        float[] otherBlues,
+        float[] familyBlues,
+        float[] familyOtherBlues,
+        float blueScale,
+        float blueShift,
+        float blueFuzz,
+        float expansionFactor,
+        float stdHW,
+        float stdVW,
+        float[] stemSnapH,
+        float[] stemSnapV,
+        int languageGroup)
     {
         this.BlueValues = blueValues;
         this.OtherBlues = otherBlues;

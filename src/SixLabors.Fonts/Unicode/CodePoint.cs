@@ -817,5 +817,7 @@ public readonly partial struct CodePoint : IComparable, IComparable<CodePoint>, 
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void ThrowArgumentOutOfRange(uint value, string paramName, string message)
-        => throw new ArgumentOutOfRangeException(paramName, $"The value {UnicodeUtility.ToHexString(value)} is not a valid Unicode code point value. {message}");
+        => throw new ArgumentOutOfRangeException(
+            paramName,
+            $"The value {UnicodeUtility.ToHexString(value)} is not a valid Unicode code point value. {message}");
 }

@@ -58,7 +58,10 @@ internal sealed class KhmerShaper : DefaultShaper
     /// <summary>
     /// The state machine used to identify Khmer syllables.
     /// </summary>
-    private static readonly StateMachine StateMachine = new(Unicode.Resources.KhmerShapingData.StateTable, Unicode.Resources.KhmerShapingData.AcceptingStates, Unicode.Resources.KhmerShapingData.Tags);
+    private static readonly StateMachine StateMachine = new(
+        Unicode.Resources.KhmerShapingData.StateTable,
+        Unicode.Resources.KhmerShapingData.AcceptingStates,
+        Unicode.Resources.KhmerShapingData.Tags);
 
     /// <summary>
     /// The syllable type assigned by each accepting state.

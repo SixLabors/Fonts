@@ -39,7 +39,16 @@ internal sealed class CffOutline
     /// <param name="lockFixMapOk">Whether GDI permits its post-lock overlap fixup for this charstring.</param>
     /// <param name="hintRegions">The hint mask regions, each naming the stems live for the run of points that starts at its index.</param>
     /// <param name="counterMasks">The cntrmask events in declaration order, empty when the glyph declares none.</param>
-    public CffOutline(CffOutlineVerb[] verbs, Vector2[] points, ushort[] contourEnds, float[] verticalStems, float[] horizontalStems, int initialStemCount, bool lockFixMapOk, CffHintRegion[] hintRegions, CffCounterMask[] counterMasks)
+    public CffOutline(
+        CffOutlineVerb[] verbs,
+        Vector2[] points,
+        ushort[] contourEnds,
+        float[] verticalStems,
+        float[] horizontalStems,
+        int initialStemCount,
+        bool lockFixMapOk,
+        CffHintRegion[] hintRegions,
+        CffCounterMask[] counterMasks)
     {
         this.verbs = verbs;
         this.points = points;

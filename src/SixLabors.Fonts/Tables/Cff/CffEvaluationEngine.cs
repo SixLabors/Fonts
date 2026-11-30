@@ -805,8 +805,15 @@ internal ref struct CffEvaluationEngine
 
                             case Type2Operator2.Flex:
 
-                                this.transforming.CubicBezierTo(new Vector2(this.stack.Shift(), this.stack.Shift()), new Vector2(this.stack.Shift(), this.stack.Shift()), new Vector2(this.stack.Shift(), this.stack.Shift()));
-                                this.transforming.CubicBezierTo(new Vector2(this.stack.Shift(), this.stack.Shift()), new Vector2(this.stack.Shift(), this.stack.Shift()), new Vector2(this.stack.Shift(), this.stack.Shift()));
+                                this.transforming.CubicBezierTo(
+                                    new Vector2(this.stack.Shift(), this.stack.Shift()),
+                                    new Vector2(this.stack.Shift(), this.stack.Shift()),
+                                    new Vector2(this.stack.Shift(), this.stack.Shift()));
+
+                                this.transforming.CubicBezierTo(
+                                    new Vector2(this.stack.Shift(), this.stack.Shift()),
+                                    new Vector2(this.stack.Shift(), this.stack.Shift()),
+                                    new Vector2(this.stack.Shift(), this.stack.Shift()));
 
                                 this.stack.Shift();
 

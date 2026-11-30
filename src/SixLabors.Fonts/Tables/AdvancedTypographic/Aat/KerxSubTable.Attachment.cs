@@ -72,7 +72,13 @@ internal abstract partial class KerxSubTable
         public bool UsesAnchorTable => this.anchorAction == AnchorAction.AnchorPoint;
 
         /// <inheritdoc />
-        public override bool Apply(FontMetrics font, ShapingBuffer buffer, AatStateTable.Traversal traversal, bool requestedKerning, AatAnchorTable? anchors, scoped Span<(int Value, bool Reset)> crossStream)
+        public override bool Apply(
+            FontMetrics font,
+            ShapingBuffer buffer,
+            AatStateTable.Traversal traversal,
+            bool requestedKerning,
+            AatAnchorTable? anchors,
+            scoped Span<(int Value, bool Reset)> crossStream)
         {
             bool updated = false;
             int state = 0;

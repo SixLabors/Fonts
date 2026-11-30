@@ -116,7 +116,14 @@ internal static class LookupType7SubTable
                     continue;
                 }
 
-                if (!AdvancedTypographicUtils.MatchSequence(iterator, 1, ruleTable.InputSequence, buffer.LookupMask, false, matchPositions[1..], out int matchEnd))
+                if (!AdvancedTypographicUtils.MatchSequence(
+                    iterator,
+                    1,
+                    ruleTable.InputSequence,
+                    buffer.LookupMask,
+                    false,
+                    matchPositions[1..],
+                    out int matchEnd))
                 {
                     continue;
                 }
@@ -233,7 +240,15 @@ internal static class LookupType7SubTable
                     continue;
                 }
 
-                if (!AdvancedTypographicUtils.MatchClassSequence(iterator, 1, ruleTable.InputSequence, this.classDefinitionTable, buffer.LookupMask, false, matchPositions[1..], out int matchEnd))
+                if (!AdvancedTypographicUtils.MatchClassSequence(
+                    iterator,
+                    1,
+                    ruleTable.InputSequence,
+                    this.classDefinitionTable,
+                    buffer.LookupMask,
+                    false,
+                    matchPositions[1..],
+                    out int matchEnd))
                 {
                     continue;
                 }
@@ -331,7 +346,15 @@ internal static class LookupType7SubTable
             // address.
             SkippingGlyphIterator iterator = new(fontMetrics, buffer, index, this.LookupFlags, this.MarkFilteringSet);
             Span<int> matchPositions = buffer.GetContextMatchPositions()[..AdvancedTypographicUtils.MaxContextLength];
-            if (!AdvancedTypographicUtils.MatchCoverageSequence(iterator, this.coverageTables, index, index + count, buffer.LookupMask, false, matchPositions, out int matchEnd))
+            if (!AdvancedTypographicUtils.MatchCoverageSequence(
+                iterator,
+                this.coverageTables,
+                index,
+                index + count,
+                buffer.LookupMask,
+                false,
+                matchPositions,
+                out int matchEnd))
             {
                 return false;
             }

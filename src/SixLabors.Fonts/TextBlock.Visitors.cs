@@ -679,7 +679,11 @@ public sealed partial class TextBlock
 
             // TextLayout owns the visual line loop, so the slice is recorded here instead of
             // reconstructing line membership from metrics after glyph emission.
-            ReadOnlyMemory<GraphemeMetrics> lineGraphemes = new(this.graphemes, this.lineGraphemeStart, this.graphemeAccumulator.Count - this.lineGraphemeStart);
+            ReadOnlyMemory<GraphemeMetrics> lineGraphemes = new(
+                this.graphemes,
+                this.lineGraphemeStart,
+                this.graphemeAccumulator.Count - this.lineGraphemeStart);
+
             this.lines[this.lineIndex] = new LineLayout(
                 this.textBox,
                 this.options,

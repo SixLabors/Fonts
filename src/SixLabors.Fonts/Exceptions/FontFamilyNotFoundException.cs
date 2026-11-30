@@ -58,6 +58,7 @@ public class FontFamilyNotFoundException : FontException
             return $"The \"{family}\" font family could not be found in the following directory: {searchDirectories.First()}";
         }
 
-        return $"The \"{family}\" font family could not be found in the following directories:{Environment.NewLine}{string.Join(Environment.NewLine, searchDirectories.Select(e => $" * {e}"))}";
+        return $"The \"{family}\" font family could not be found in the following directories:{Environment.NewLine}{string.Join(
+            Environment.NewLine, searchDirectories.Select(e => $" * {e}"))}";
     }
 }

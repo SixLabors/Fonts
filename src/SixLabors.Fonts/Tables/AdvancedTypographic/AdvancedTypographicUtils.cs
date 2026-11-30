@@ -396,7 +396,14 @@ internal static class AdvancedTypographicUtils
     /// <param name="matches">The span receiving the matched positions, or default when they are not needed.</param>
     /// <param name="matchEnd">The position one past the final matched element.</param>
     /// <returns><see langword="true"/> if the entire sequence was matched; otherwise, <see langword="false"/>.</returns>
-    public static bool MatchSequence(SkippingGlyphIterator iterator, int increment, ushort[] sequence, uint mask, bool contextMatch, Span<int> matches, out int matchEnd)
+    public static bool MatchSequence(
+        SkippingGlyphIterator iterator,
+        int increment,
+        ushort[] sequence,
+        uint mask,
+        bool contextMatch,
+        Span<int> matches,
+        out int matchEnd)
     {
         iterator.SetMatchContext(mask, contextMatch);
         return Match<ushort, GlyphIdSequenceMatcher>(increment, sequence, iterator, matches, out matchEnd);
@@ -1394,7 +1401,14 @@ internal static class AdvancedTypographicUtils
     /// <param name="glyphId">The ligature glyph identifier.</param>
     /// <param name="feature">The feature applying the substitution.</param>
     /// <param name="count">The number of glyphs in the current shaping segment.</param>
-    public static void ApplyLigatureSubstitution(FontMetrics fontMetrics, ShapingBuffer buffer, int index, ReadOnlySpan<int> matches, ushort glyphId, Tag feature, int count)
+    public static void ApplyLigatureSubstitution(
+        FontMetrics fontMetrics,
+        ShapingBuffer buffer,
+        int index,
+        ReadOnlySpan<int> matches,
+        ushort glyphId,
+        Tag feature,
+        int count)
     {
         ref GlyphShapingData data = ref buffer[index];
         GlyphShapingClass shapingClass = GetGlyphShapingClass(fontMetrics, buffer, data.GlyphId, ref data);
@@ -1767,7 +1781,14 @@ internal static class AdvancedTypographicUtils
     /// <param name="matches">A span to store matched glyph indices, or default if not needed.</param>
     /// <param name="matchEnd">The position one past the final matched element; meaningful for forward matching.</param>
     /// <returns><see langword="true"/> if all elements in the sequence were matched; otherwise, <see langword="false"/>.</returns>
-    private static bool Match<T, TMatcher>(SkippingGlyphIterator iterator, int startIndex, T[] sequence, MatchDirection direction, int endExclusive, Span<int> matches, out int matchEnd)
+    private static bool Match<T, TMatcher>(
+        SkippingGlyphIterator iterator,
+        int startIndex,
+        T[] sequence,
+        MatchDirection direction,
+        int endExclusive,
+        Span<int> matches,
+        out int matchEnd)
         where TMatcher : ISequenceMatcher<T>
     {
         matchEnd = startIndex;

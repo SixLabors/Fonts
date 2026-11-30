@@ -103,7 +103,16 @@ internal sealed class ArabicFallbackSubstitutions
     /// <param name="finalTag">The final-form feature tag.</param>
     /// <param name="isolatedTag">The isolated-form feature tag.</param>
     /// <param name="requiredLigaturesTag">The required-ligatures feature tag.</param>
-    public void Apply(ShapePlan plan, ShapingBuffer buffer, int index, int count, Tag initialTag, Tag medialTag, Tag finalTag, Tag isolatedTag, Tag requiredLigaturesTag)
+    public void Apply(
+        ShapePlan plan,
+        ShapingBuffer buffer,
+        int index,
+        int count,
+        Tag initialTag,
+        Tag medialTag,
+        Tag finalTag,
+        Tag isolatedTag,
+        Tag requiredLigaturesTag)
     {
         FontMetrics fontMetrics = plan.FontMetrics;
         ApplyPresentationForms(fontMetrics, plan.Features.GetMask(initialTag), buffer, index, count, initialTag, InitialFormIndex);
@@ -114,8 +123,26 @@ internal sealed class ArabicFallbackSubstitutions
         uint requiredLigaturesMask = plan.Features.GetMask(requiredLigaturesTag);
         buffer.SetLookupMatchState(requiredLigaturesMask, true, false, false, false);
 
-        count = ApplyLigatures(fontMetrics, buffer, index, count, requiredLigaturesTag, requiredLigaturesMask, this.threeCharacterLigatures, LookupFlags.IgnoreMarks);
-        count = ApplyLigatures(fontMetrics, buffer, index, count, requiredLigaturesTag, requiredLigaturesMask, this.twoCharacterLigatures, LookupFlags.IgnoreMarks);
+        count = ApplyLigatures(
+            fontMetrics,
+            buffer,
+            index,
+            count,
+            requiredLigaturesTag,
+            requiredLigaturesMask,
+            this.threeCharacterLigatures,
+            LookupFlags.IgnoreMarks);
+
+        count = ApplyLigatures(
+            fontMetrics,
+            buffer,
+            index,
+            count,
+            requiredLigaturesTag,
+            requiredLigaturesMask,
+            this.twoCharacterLigatures,
+            LookupFlags.IgnoreMarks);
+
         _ = ApplyLigatures(fontMetrics, buffer, index, count, requiredLigaturesTag, requiredLigaturesMask, this.markLigatures, default);
     }
 
@@ -129,7 +156,14 @@ internal sealed class ArabicFallbackSubstitutions
     /// <param name="count">The number of records in the segment.</param>
     /// <param name="feature">The joining-form feature tag.</param>
     /// <param name="formIndex">The presentation-form column.</param>
-    private static void ApplyPresentationForms(FontMetrics fontMetrics, uint featureMask, ShapingBuffer buffer, int index, int count, Tag feature, int formIndex)
+    private static void ApplyPresentationForms(
+        FontMetrics fontMetrics,
+        uint featureMask,
+        ShapingBuffer buffer,
+        int index,
+        int count,
+        Tag feature,
+        int formIndex)
     {
         int end = index + count;
         for (int i = index; i < end; i++)
@@ -168,7 +202,10 @@ internal sealed class ArabicFallbackSubstitutions
         {
             ushort firstCharacter = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(offset, sizeof(ushort)));
             ushort secondCharacter = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(offset + SecondCharacterOffset, sizeof(ushort)));
-            ushort thirdCharacter = hasThirdCharacter ? BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(offset + ThirdCharacterOffset, sizeof(ushort))) : (ushort)0;
+            ushort thirdCharacter = hasThirdCharacter
+                ? BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(offset + ThirdCharacterOffset, sizeof(ushort)))
+                : (ushort)0;
+
             ushort resultCharacter = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(offset + resultOffset, sizeof(ushort)));
             ushort thirdGlyph = 0;
 
@@ -208,7 +245,15 @@ internal sealed class ArabicFallbackSubstitutions
     /// <param name="ligatures">The synthesized ligatures.</param>
     /// <param name="lookupFlags">The lookup flags controlling skipped glyphs.</param>
     /// <returns>The segment count after substitutions.</returns>
-    private static int ApplyLigatures(FontMetrics fontMetrics, ShapingBuffer buffer, int index, int count, Tag feature, uint featureMask, FallbackLigature[] ligatures, LookupFlags lookupFlags)
+    private static int ApplyLigatures(
+        FontMetrics fontMetrics,
+        ShapingBuffer buffer,
+        int index,
+        int count,
+        Tag feature,
+        uint featureMask,
+        FallbackLigature[] ligatures,
+        LookupFlags lookupFlags)
     {
         int end = index + count;
         Span<int> matchBuffer = buffer.GetContextMatchPositions()[..AdvancedTypographicUtils.MaxContextLength];

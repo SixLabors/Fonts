@@ -361,7 +361,13 @@ internal class ColrTable : Table
     /// <param name="paintTransform">The accumulated transform to apply to the paint.</param>
     /// <param name="transformPaint">Whether wrapper transforms should be applied to the paint (true) or to the glyph geometry (false).</param>
     /// <param name="state">The state of the current flattening walk, shared by reference along the path.</param>
-    private void FlattenPaintToLayers(Paint node, ushort? currentGlyphId, Matrix3x2 glyphTransform, Matrix3x2 paintTransform, bool transformPaint, ref PaintFlattenState state)
+    private void FlattenPaintToLayers(
+        Paint node,
+        ushort? currentGlyphId,
+        Matrix3x2 glyphTransform,
+        Matrix3x2 paintTransform,
+        bool transformPaint,
+        ref PaintFlattenState state)
     {
         if (state.DepthLeft <= 0 || state.EdgesLeft <= 0)
         {
@@ -395,7 +401,13 @@ internal class ColrTable : Table
     /// <param name="paintTransform">The accumulated transform to apply to the paint.</param>
     /// <param name="transformPaint">Whether wrapper transforms should be applied to the paint (true) or to the glyph geometry (false).</param>
     /// <param name="state">The state of the current flattening walk, shared by reference along the path.</param>
-    private void FlattenPaintNode(Paint node, ushort? currentGlyphId, Matrix3x2 glyphTransform, Matrix3x2 paintTransform, bool transformPaint, ref PaintFlattenState state)
+    private void FlattenPaintNode(
+        Paint node,
+        ushort? currentGlyphId,
+        Matrix3x2 glyphTransform,
+        Matrix3x2 paintTransform,
+        bool transformPaint,
+        ref PaintFlattenState state)
     {
         switch (node)
         {

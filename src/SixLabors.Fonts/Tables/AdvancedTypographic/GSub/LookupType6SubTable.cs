@@ -327,7 +327,15 @@ internal sealed class LookupType6Format2SubTable : LookupSubTable
         {
             ChainedClassSequenceRuleTable ruleTable = rules[lookupIndex];
 
-            if (!AdvancedTypographicUtils.ApplyChainedClassSequenceRule(iterator, ruleTable, this.inputClassDefinitionTable, this.backtrackClassDefinitionTable, this.lookaheadClassDefinitionTable, lookupMask, matchPositions[1..], out int matchEnd))
+            if (!AdvancedTypographicUtils.ApplyChainedClassSequenceRule(
+                iterator,
+                ruleTable,
+                this.inputClassDefinitionTable,
+                this.backtrackClassDefinitionTable,
+                this.lookaheadClassDefinitionTable,
+                lookupMask,
+                matchPositions[1..],
+                out int matchEnd))
             {
                 continue;
             }

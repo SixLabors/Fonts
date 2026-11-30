@@ -109,7 +109,16 @@ internal sealed class HintMap
     /// <param name="counterMasks">The counter mask groups, empty when the glyph declares none.</param>
     /// <param name="options">The fitting parameters.</param>
     /// <returns><see langword="true"/> if any point was moved; otherwise, <see langword="false"/>.</returns>
-    public static bool FitInPlace(Vector2[] points, CffOutlineVerb[] verbs, ushort[] contourEnds, float[] verticalStems, float[] horizontalStems, int initialStemCount, CffHintRegion[] hintRegions, CffCounterMask[] counterMasks, in HintMapOptions options)
+    public static bool FitInPlace(
+        Vector2[] points,
+        CffOutlineVerb[] verbs,
+        ushort[] contourEnds,
+        float[] verticalStems,
+        float[] horizontalStems,
+        int initialStemCount,
+        CffHintRegion[] hintRegions,
+        CffCounterMask[] counterMasks,
+        in HintMapOptions options)
     {
         if (!options.FitHorizontal && !options.FitVertical)
         {
@@ -163,7 +172,14 @@ internal sealed class HintMap
                 fitter.ScanStemCoverage(points, verbs, initialX, initialY);
 
                 moved |= fitter.FitBufferedAxis(points, initialX, fitter.verticalCounterFlags.AsSpan(0, initialVertical), 0, points.Length, in options, true);
-                moved |= fitter.FitBufferedAxis(points, initialY, fitter.horizontalCounterFlags.AsSpan(0, initialHorizontal), 0, points.Length, in options, false);
+                moved |= fitter.FitBufferedAxis(
+                    points,
+                    initialY,
+                    fitter.horizontalCounterFlags.AsSpan(0, initialHorizontal),
+                    0,
+                    points.Length,
+                    in options,
+                    false);
 
                 return moved;
             }
@@ -175,8 +191,23 @@ internal sealed class HintMap
                 ReadOnlySpan<float> initialX = options.FitHorizontal ? verticalStems.AsSpan(0, initialVertical * 2) : [];
                 ReadOnlySpan<float> initialY = options.FitVertical ? horizontalStems.AsSpan(0, initialHorizontal * 2) : [];
 
-                moved |= fitter.FitBufferedAxis(points, initialX, fitter.verticalCounterFlags.AsSpan(0, initialVertical), 0, hintRegions[0].PointStart, in options, true);
-                moved |= fitter.FitBufferedAxis(points, initialY, fitter.horizontalCounterFlags.AsSpan(0, initialHorizontal), 0, hintRegions[0].PointStart, in options, false);
+                moved |= fitter.FitBufferedAxis(
+                    points,
+                    initialX,
+                    fitter.verticalCounterFlags.AsSpan(0, initialVertical),
+                    0,
+                    hintRegions[0].PointStart,
+                    in options,
+                    true);
+
+                moved |= fitter.FitBufferedAxis(
+                    points,
+                    initialY,
+                    fitter.horizontalCounterFlags.AsSpan(0, initialHorizontal),
+                    0,
+                    hintRegions[0].PointStart,
+                    in options,
+                    false);
             }
 
             for (int r = 0; r < hintRegions.Length; r++)
@@ -224,7 +255,14 @@ internal sealed class HintMap
     /// <param name="options">The fitting parameters.</param>
     /// <param name="isXAxis">Whether the horizontal axis is being fitted; otherwise the vertical axis.</param>
     /// <returns><see langword="true"/> if any point was moved on the axis; otherwise, <see langword="false"/>.</returns>
-    private bool FitBufferedAxis(Vector2[] points, ReadOnlySpan<float> declaredStems, ReadOnlySpan<bool> counterFlags, int start, int end, in HintMapOptions options, bool isXAxis)
+    private bool FitBufferedAxis(
+        Vector2[] points,
+        ReadOnlySpan<float> declaredStems,
+        ReadOnlySpan<bool> counterFlags,
+        int start,
+        int end,
+        in HintMapOptions options,
+        bool isXAxis)
     {
         float axisScale = isXAxis ? options.HorizontalScale : options.AnchorScale;
         if (declaredStems.Length < 2)
@@ -267,7 +305,13 @@ internal sealed class HintMap
     /// <param name="end">The index one past the last point the maps apply to.</param>
     /// <param name="options">The fitting parameters.</param>
     /// <returns><see langword="true"/> if any point was moved; otherwise, <see langword="false"/>.</returns>
-    private bool FitBufferedGlobalAxes(Vector2[] points, ReadOnlySpan<float> verticalStems, ReadOnlySpan<float> horizontalStems, int start, int end, in HintMapOptions options)
+    private bool FitBufferedGlobalAxes(
+        Vector2[] points,
+        ReadOnlySpan<float> verticalStems,
+        ReadOnlySpan<float> horizontalStems,
+        int start,
+        int end,
+        in HintMapOptions options)
     {
         int pointCount = points.Length;
         for (int i = 0; i < pointCount; i++)
@@ -670,7 +714,15 @@ internal sealed class HintMap
     /// <param name="coverageHigh">The segment's upper orthogonal coordinate.</param>
     /// <param name="useLowEdge">Whether the probe distance is measured to the stem's low edge; otherwise, its high edge.</param>
     /// <param name="recognizeGhosts">Whether Type 2 horizontal ghost widths are present.</param>
-    private static void RecordStemCoverage(ReadOnlySpan<float> stems, int[] coverageLows, int[] coverageHighs, int probe, int coverageLow, int coverageHigh, bool useLowEdge, bool recognizeGhosts)
+    private static void RecordStemCoverage(
+        ReadOnlySpan<float> stems,
+        int[] coverageLows,
+        int[] coverageHighs,
+        int probe,
+        int coverageLow,
+        int coverageHigh,
+        bool useLowEdge,
+        bool recognizeGhosts)
     {
         int nearestIndex = -1;
 
@@ -1495,7 +1547,9 @@ internal sealed class HintMap
         {
             int chosen = -1;
             int chosenWidth = 0x27100000;
-            for (int counterIndex = this.globalStems[stemIndex].OutgoingCounter; counterIndex >= 0; counterIndex = this.globalCounters[counterIndex].NextOutgoing)
+            for (int counterIndex = this.globalStems[stemIndex].OutgoingCounter;
+                counterIndex >= 0;
+                counterIndex = this.globalCounters[counterIndex].NextOutgoing)
             {
                 int width = this.globalCounters[counterIndex].Width;
                 if (width < chosenWidth)
@@ -2351,7 +2405,17 @@ internal sealed class HintMap
     /// <param name="centre">Receives the device space centre the claimed stem draws around.</param>
     /// <param name="edge">Receives the device space zone edge selected for the claimed stem.</param>
     /// <returns><see langword="true"/> if a zone captured the hint; otherwise, <see langword="false"/>.</returns>
-    private static bool TryCaptureHint(ref HintEdge bottom, ref HintEdge top, ReadOnlySpan<DeviceZone> zones, float scale, float fuzz, float blueShift, float blueScale, float snappedWidth, out float centre, out float edge)
+    private static bool TryCaptureHint(
+        ref HintEdge bottom,
+        ref HintEdge top,
+        ReadOnlySpan<DeviceZone> zones,
+        float scale,
+        float fuzz,
+        float blueShift,
+        float blueScale,
+        float snappedWidth,
+        out float centre,
+        out float edge)
     {
         centre = 0F;
         edge = 0F;

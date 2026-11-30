@@ -173,7 +173,14 @@ internal abstract class AnchorTable
                 LayoutMode layoutMode = buffer.TextOptions.LayoutMode;
                 ColorFontSupport colorFontSupport = textRun.ColorFontSupport ?? buffer.TextOptions.ColorFontSupport;
                 FontPalette? fontPalette = textRun.FontPalette ?? buffer.TextOptions.FontPalette;
-                if (fontMetrics.TryGetGlyphMetrics(data.CodePoint, textAttributes, textDecorations, layoutMode, colorFontSupport, fontPalette, out FontGlyphMetrics? metrics))
+                if (fontMetrics.TryGetGlyphMetrics(
+                    data.CodePoint,
+                    textAttributes,
+                    textDecorations,
+                    layoutMode,
+                    colorFontSupport,
+                    fontPalette,
+                    out FontGlyphMetrics? metrics))
                 {
                     if (metrics is TrueTypeGlyphMetrics ttmetric)
                     {

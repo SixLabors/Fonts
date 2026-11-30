@@ -920,7 +920,13 @@ internal class GlyphVariationProcessor
     /// <param name="deltasY">The vertical point deltas.</param>
     /// <param name="factor">The tuple's scalar at the current variation coordinates.</param>
     /// <param name="advanceAdjustment">The accumulated horizontal and vertical advance adjustments.</param>
-    private static void ApplyPhantomDeltas(int phantomStart, ushort[]? pointNumbers, short[] deltasX, short[] deltasY, float factor, ref Vector2 advanceAdjustment)
+    private static void ApplyPhantomDeltas(
+        int phantomStart,
+        ushort[]? pointNumbers,
+        short[] deltasX,
+        short[] deltasY,
+        float factor,
+        ref Vector2 advanceAdjustment)
     {
         int left = phantomStart + LeftPhantomPoint;
         int right = phantomStart + RightPhantomPoint;

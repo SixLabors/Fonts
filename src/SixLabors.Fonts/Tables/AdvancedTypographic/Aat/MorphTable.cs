@@ -247,7 +247,15 @@ internal abstract class MorphTable : Table
     /// <param name="culture">The culture of the run.</param>
     /// <param name="maxCount">The maximum number of glyphs that the buffer can hold during shaping.</param>
     /// <returns>The state table index after the substituted run.</returns>
-    private int ApplyChains(ShapingBuffer buffer, int start, int end, bool vertical, bool rtl, IReadOnlyList<Tag> featureTags, CultureInfo culture, int maxCount)
+    private int ApplyChains(
+        ShapingBuffer buffer,
+        int start,
+        int end,
+        bool vertical,
+        bool rtl,
+        IReadOnlyList<Tag> featureTags,
+        CultureInfo culture,
+        int maxCount)
     {
         bool bottomToTop = rtl && buffer.TextOptions.LayoutMode.IsVertical();
         bool rightToLeft = rtl && !vertical;

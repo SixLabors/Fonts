@@ -377,7 +377,13 @@ public abstract class FontGlyphMetrics
     /// <returns>
     /// A <see cref="FontRectangle"/> representing the glyph bounds in device space.
     /// </returns>
-    internal FontRectangle GetBoundingBox(GlyphLayoutMode mode, Vector2 origin, float scaledPointSize, TextRun? textRun, Vector2 positionOffset, Vector2 positionedAdvance)
+    internal FontRectangle GetBoundingBox(
+        GlyphLayoutMode mode,
+        Vector2 origin,
+        float scaledPointSize,
+        TextRun? textRun,
+        Vector2 positionOffset,
+        Vector2 positionedAdvance)
     {
         Vector2 scale = new(scaledPointSize / this.ScaleFactor.X, scaledPointSize / this.ScaleFactor.Y);
         Bounds b = this.GetDesignBounds();
@@ -571,7 +577,13 @@ public abstract class FontGlyphMetrics
         IGlyphRenderer outlineTarget = renderer;
         if (textDecorationSkipInk == TextDecorationSkipInk.Auto && !whitespace)
         {
-            bool trackUnderline = TryGetInkBand(decorationGeometry.Underline, isVerticalLayout, in box, out float underlineBandStart, out float underlineBandEnd);
+            bool trackUnderline = TryGetInkBand(
+                decorationGeometry.Underline,
+                isVerticalLayout,
+                in box,
+                out float underlineBandStart,
+                out float underlineBandEnd);
+
             bool trackOverline = TryGetInkBand(decorationGeometry.Overline, isVerticalLayout, in box, out float overlineBandStart, out float overlineBandEnd);
             if (trackUnderline || trackOverline)
             {
@@ -731,7 +743,9 @@ public abstract class FontGlyphMetrics
             {
                 float units = this.UnitsPerEm;
                 scaleFactor /= new Vector2(fontMetrics.SuperscriptXSize / units, fontMetrics.SuperscriptYSize / units);
-                offset = new(fontMetrics.SuperscriptXOffset, fontMetrics.SuperscriptYOffset < 0 ? -fontMetrics.SuperscriptYOffset : fontMetrics.SuperscriptYOffset);
+                offset = new(
+                    fontMetrics.SuperscriptXOffset,
+                    fontMetrics.SuperscriptYOffset < 0 ? -fontMetrics.SuperscriptYOffset : fontMetrics.SuperscriptYOffset);
             }
         }
 
@@ -852,12 +866,18 @@ public abstract class FontGlyphMetrics
         bool synthesized = mode == GlyphLayoutMode.Vertical;
         if ((enabledDecorations & TextDecorations.Underline) == TextDecorations.Underline)
         {
-            geometry.Underline = Capture(TextDecorations.Underline, fontMetrics.UnderlineThickness, synthesized ? Math.Abs(fontMetrics.UnderlinePosition) : fontMetrics.UnderlinePosition);
+            geometry.Underline = Capture(
+                TextDecorations.Underline,
+                fontMetrics.UnderlineThickness,
+                synthesized ? Math.Abs(fontMetrics.UnderlinePosition) : fontMetrics.UnderlinePosition);
         }
 
         if ((enabledDecorations & TextDecorations.Strikeout) == TextDecorations.Strikeout)
         {
-            geometry.Strikeout = Capture(TextDecorations.Strikeout, fontMetrics.StrikeoutSize, synthesized ? fontMetrics.UnitsPerEm * .5F : fontMetrics.StrikeoutPosition);
+            geometry.Strikeout = Capture(
+                TextDecorations.Strikeout,
+                fontMetrics.StrikeoutSize,
+                synthesized ? fontMetrics.UnitsPerEm * .5F : fontMetrics.StrikeoutPosition);
         }
 
         if ((enabledDecorations & TextDecorations.Overline) == TextDecorations.Overline)
@@ -1096,7 +1116,14 @@ public abstract class FontGlyphMetrics
     /// <param name="fittedMinX">The fitted outline's minimum ink X coordinate.</param>
     /// <param name="fittedMaxX">The fitted outline's maximum ink X coordinate.</param>
     /// <returns>The snapped translation.</returns>
-    internal static Vector2 SnapComposedTranslation(HintingMode resolvedMode, GlyphLayoutMode mode, Vector2 composed, float boxCentreX, bool hasFittedInk, float fittedMinX, float fittedMaxX)
+    internal static Vector2 SnapComposedTranslation(
+        HintingMode resolvedMode,
+        GlyphLayoutMode mode,
+        Vector2 composed,
+        float boxCentreX,
+        bool hasFittedInk,
+        float fittedMinX,
+        float fittedMaxX)
     {
         if (resolvedMode == HintingMode.Full)
         {

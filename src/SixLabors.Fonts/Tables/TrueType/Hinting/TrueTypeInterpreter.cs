@@ -200,7 +200,8 @@ internal partial class TrueTypeInterpreter
     /// when a font has executed the INSTCTRL backward-compatibility waiver, which may be
     /// toggled mid glyph program, so this must remain a dynamic check.
     /// </summary>
-    private bool IsMovementUnrestricted => this.hintingMode == HintingMode.Full || (this.state.InstructionControl & InstructionControlFlags.NativeClearType) != 0;
+    private bool IsMovementUnrestricted
+        => this.hintingMode == HintingMode.Full || (this.state.InstructionControl & InstructionControlFlags.NativeClearType) != 0;
 
     /// <summary>
     /// Sets the normalized axis coordinates for variable font hinting.
@@ -368,7 +369,20 @@ internal partial class TrueTypeInterpreter
     /// <param name="instructions">A read-only memory buffer containing the TrueType hinting instructions to execute.</param>
     /// <param name="isComposite">Indicates whether the glyph is a composite glyph. Set to <see langword="true"/> for composite glyphs; otherwise, <see langword="false"/>.</param>
     /// <returns><see langword="true"/> if hinting was successfully applied; otherwise, <see langword="false"/>.</returns>
-    public bool TryHintGlyph(IList<ControlPoint> glyphPoints, IList<ControlPoint> unscaledPoints, Vector2 pp1, Vector2 pp2, Vector2 pp3, Vector2 pp4, Vector2 unscaledPp1, Vector2 unscaledPp2, Vector2 unscaledPp3, Vector2 unscaledPp4, IReadOnlyList<ushort> endPoints, ReadOnlyMemory<byte> instructions, bool isComposite)
+    public bool TryHintGlyph(
+        IList<ControlPoint> glyphPoints,
+        IList<ControlPoint> unscaledPoints,
+        Vector2 pp1,
+        Vector2 pp2,
+        Vector2 pp3,
+        Vector2 pp4,
+        Vector2 unscaledPp1,
+        Vector2 unscaledPp2,
+        Vector2 unscaledPp3,
+        Vector2 unscaledPp4,
+        IReadOnlyList<ushort> endPoints,
+        ReadOnlyMemory<byte> instructions,
+        bool isComposite)
     {
         this.LastError = null;
         this.LastRunTouchedX = false;
@@ -1539,7 +1553,11 @@ internal partial class TrueTypeInterpreter
                                 }
 
                                 int originalCoordinate = ReadInterpolationCoordinate(in this.zp2, pointIndex, xAxis, useScaledOriginal);
-                                int coordinate = currentBaseCoordinate + MultiplyDivideRounded(originalCoordinate - originalBaseCoordinate, directCurrentRange, directOriginalRange);
+                                int coordinate = currentBaseCoordinate + MultiplyDivideRounded(
+                                    originalCoordinate - originalBaseCoordinate,
+                                    directCurrentRange,
+                                    directOriginalRange);
+
                                 WriteCurrentCoordinate(ref this.zp2, pointIndex, xAxis, coordinate);
                             }
 
@@ -1736,7 +1754,16 @@ internal partial class TrueTypeInterpreter
 
                                                 // otherwise, interpolate all untouched points
                                                 // between this point and our last touched point
-                                                InterpolatePoints(current, original, interpolationDomain, interpolationDomainIsF26Dot6, lastTouched + 1, point - 1, lastTouched, point);
+                                                InterpolatePoints(
+                                                    current,
+                                                    original,
+                                                    interpolationDomain,
+                                                    interpolationDomainIsF26Dot6,
+                                                    lastTouched + 1,
+                                                    point - 1,
+                                                    lastTouched,
+                                                    point);
+
                                                 lastTouched = point;
                                             }
                                         }
@@ -1768,10 +1795,27 @@ internal partial class TrueTypeInterpreter
                                             }
                                             else
                                             {
-                                                InterpolatePoints(current, original, interpolationDomain, interpolationDomainIsF26Dot6, lastTouched + 1, endPoint, lastTouched, firstTouched);
+                                                InterpolatePoints(
+                                                    current,
+                                                    original,
+                                                    interpolationDomain,
+                                                    interpolationDomainIsF26Dot6,
+                                                    lastTouched + 1,
+                                                    endPoint,
+                                                    lastTouched,
+                                                    firstTouched);
+
                                                 if (firstTouched > 0)
                                                 {
-                                                    InterpolatePoints(current, original, interpolationDomain, interpolationDomainIsF26Dot6, firstPoint, firstTouched - 1, lastTouched, firstTouched);
+                                                    InterpolatePoints(
+                                                        current,
+                                                        original,
+                                                        interpolationDomain,
+                                                        interpolationDomainIsF26Dot6,
+                                                        firstPoint,
+                                                        firstTouched - 1,
+                                                        lastTouched,
+                                                        firstTouched);
                                                 }
                                             }
                                         }
@@ -3399,7 +3443,15 @@ internal partial class TrueTypeInterpreter
     /// <param name="end">The final target point index, inclusive.</param>
     /// <param name="ref1">The first touched reference point index.</param>
     /// <param name="ref2">The second touched reference point index.</param>
-    private static unsafe void InterpolatePoints(byte* current, byte* original, byte* interpolationDomain, bool interpolationDomainIsF26Dot6, int start, int end, int ref1, int ref2)
+    private static unsafe void InterpolatePoints(
+        byte* current,
+        byte* original,
+        byte* interpolationDomain,
+        bool interpolationDomainIsF26Dot6,
+        int start,
+        int end,
+        int ref1,
+        int ref2)
     {
         if (start > end)
         {
@@ -3645,7 +3697,8 @@ internal partial class TrueTypeInterpreter
     /// </summary>
     /// <param name="value">The point in device pixels.</param>
     /// <returns>The point on the signed 26.6 grid.</returns>
-    private static Vector2 QuantizeF26Dot6(Vector2 value) => new(MathF.Round(value.X * 64F, MidpointRounding.AwayFromZero) / 64F, MathF.Round(value.Y * 64F, MidpointRounding.AwayFromZero) / 64F);
+    private static Vector2 QuantizeF26Dot6(Vector2 value)
+        => new(MathF.Round(value.X * 64F, MidpointRounding.AwayFromZero) / 64F, MathF.Round(value.Y * 64F, MidpointRounding.AwayFromZero) / 64F);
 
     /// <summary>
     /// Converts the low sixteen bits of an F2.14 value to the interpreter's exact float representation.

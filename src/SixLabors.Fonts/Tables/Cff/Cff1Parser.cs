@@ -752,7 +752,21 @@ internal class Cff1Parser : CffParserBase
             }
         }
 
-        CffHintingValues hintingValues = new(blueValues, otherBlues, familyBlues, familyOtherBlues, blueScale, blueShift, blueFuzz, expansionFactor, stdHW, stdVW, stemSnapH, stemSnapV, languageGroup);
+        CffHintingValues hintingValues = new(
+            blueValues,
+            otherBlues,
+            familyBlues,
+            familyOtherBlues,
+            blueScale,
+            blueShift,
+            blueFuzz,
+            expansionFactor,
+            stdHW,
+            stdVW,
+            stemSnapH,
+            stemSnapV,
+            languageGroup);
+
         return new CffPrivateDictionary(localSubrRawBuffers, defaultWidthX, nominalWidthX, hintingValues);
     }
 

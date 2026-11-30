@@ -268,7 +268,14 @@ internal static class TextNormalizer
     /// <param name="mayShortCircuit">Whether a drawable leading part may end recursive decomposition.</param>
     /// <param name="produced">When this method returns, contains the number of records written.</param>
     /// <returns><see langword="true"/> when the character came apart.</returns>
-    private static bool TryWriteDecomposition(BaseShaper shaper, FontMetrics fontMetrics, ShapingBuffer buffer, int i, CodePoint codePoint, bool mayShortCircuit, out int produced)
+    private static bool TryWriteDecomposition(
+        BaseShaper shaper,
+        FontMetrics fontMetrics,
+        ShapingBuffer buffer,
+        int i,
+        CodePoint codePoint,
+        bool mayShortCircuit,
+        out int produced)
     {
         produced = 0;
 
@@ -315,7 +322,14 @@ internal static class TextNormalizer
     /// <param name="mayShortCircuit">Whether a drawable leading part may end recursive decomposition.</param>
     /// <param name="gathered">The number gathered so far, advanced as parts are added.</param>
     /// <returns><see langword="true"/> when the whole chain resolved to drawable parts.</returns>
-    private static bool TryGather(BaseShaper shaper, FontMetrics fontMetrics, CodePoint codePoint, Span<CodePoint> parts, Span<ushort> glyphs, bool mayShortCircuit, ref int gathered)
+    private static bool TryGather(
+        BaseShaper shaper,
+        FontMetrics fontMetrics,
+        CodePoint codePoint,
+        Span<CodePoint> parts,
+        Span<ushort> glyphs,
+        bool mayShortCircuit,
+        ref int gathered)
     {
         if (!shaper.TryDecompose(codePoint, out CodePoint first, out CodePoint second))
         {

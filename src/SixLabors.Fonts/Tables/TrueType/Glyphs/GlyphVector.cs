@@ -133,7 +133,10 @@ internal struct GlyphVector
         for (int i = 0; i < controlPoints.Count; i++)
         {
             ControlPoint point = controlPoints[i];
-            point.Point = new Vector2(MathF.Round(point.Point.X * 64F, MidpointRounding.AwayFromZero) / 64F, MathF.Round(point.Point.Y * 64F, MidpointRounding.AwayFromZero) / 64F);
+            point.Point = new Vector2(
+                MathF.Round(point.Point.X * 64F, MidpointRounding.AwayFromZero) / 64F,
+                MathF.Round(point.Point.Y * 64F, MidpointRounding.AwayFromZero) / 64F);
+
             controlPoints[i] = point;
         }
     }
@@ -211,7 +214,20 @@ internal struct GlyphVector
 
         // The interpreter stages the outline and phantom points into its own reusable
         // zone buffers, so hinting allocates nothing per glyph.
-        if (interpreter.TryHintGlyph(glyph.ControlPoints, unscaled.ControlPoints, pp1, pp2, pp3, pp4, unscaledPp1, unscaledPp2, unscaledPp3, unscaledPp4, glyph.EndPoints, glyph.Instructions, glyph.IsComposite))
+        if (interpreter.TryHintGlyph(
+            glyph.ControlPoints,
+            unscaled.ControlPoints,
+            pp1,
+            pp2,
+            pp3,
+            pp4,
+            unscaledPp1,
+            unscaledPp2,
+            unscaledPp3,
+            unscaledPp4,
+            glyph.EndPoints,
+            glyph.Instructions,
+            glyph.IsComposite))
         {
             ControlPoint[] hinted = interpreter.GlyphZonePoints;
             int count = interpreter.GlyphZonePointCount;

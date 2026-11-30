@@ -139,7 +139,15 @@ internal sealed class ShapingScratch
     /// <param name="features">The feature tags to turn on.</param>
     /// <param name="bidiMode">Whether the request is a logical line or one directional run.</param>
     /// <returns>The options.</returns>
-    public TextOptions GetShapingOptions(Font font, TextDirection direction, CultureInfo language, ScriptClass? script, LayoutMode layoutMode, KerningMode kerningMode, Tag[] features, TextBidiMode bidiMode)
+    public TextOptions GetShapingOptions(
+        Font font,
+        TextDirection direction,
+        CultureInfo language,
+        ScriptClass? script,
+        LayoutMode layoutMode,
+        KerningMode kerningMode,
+        Tag[] features,
+        TextBidiMode bidiMode)
     {
         TextOptions current = this.shapingOptions ??= new TextOptions(font);
 

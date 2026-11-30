@@ -30,7 +30,10 @@ internal sealed class KerxTable : Table
 
         // When GPOS sets attachment links, only in-stream pair kerning can
         // supplement it. Stateful and cross-stream subtables own positioning.
-        this.pairSubtables = Array.FindAll(subtables, static subtable => subtable is KerxSubTable.PairSubTable && !subtable.IsCrossStream && !subtable.IsBackwards);
+        this.pairSubtables = Array.FindAll(
+            subtables,
+            static subtable => subtable is KerxSubTable.PairSubTable && !subtable.IsCrossStream && !subtable.IsBackwards);
+
         this.PairKerningFallback = this.pairSubtables.Length > 0 ? this.ApplyPairKerning : null;
     }
 
@@ -168,7 +171,10 @@ internal sealed class KerxTable : Table
         bool found = false;
         foreach (KerxSubTable subtable in this.subtables)
         {
-            if (subtable is not KerxSubTable.PairSubTable pairs || pairs.IsCrossStream || pairs.IsBackwards || !pairs.TryGetPairValue(left, right, out int value))
+            if (subtable is not KerxSubTable.PairSubTable pairs ||
+                pairs.IsCrossStream ||
+                pairs.IsBackwards ||
+                !pairs.TryGetPairValue(left, right, out int value))
             {
                 continue;
             }

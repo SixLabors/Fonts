@@ -161,7 +161,15 @@ internal sealed class MyanmarShaper : DefaultShaper
         // Each basic feature consumes the previous feature's output. Explicit
         // boundaries preserve that order even when the font stores their lookups
         // in a different numerical order.
-        this.EnableFeature(buffer, index, count, RphfTag, ShapingFeatureFlags.ManualZwj | ShapingFeatureFlags.PerSyllable, this.initialReorderAction, this.pauseAction);
+        this.EnableFeature(
+            buffer,
+            index,
+            count,
+            RphfTag,
+            ShapingFeatureFlags.ManualZwj | ShapingFeatureFlags.PerSyllable,
+            this.initialReorderAction,
+            this.pauseAction);
+
         this.EnableFeature(buffer, index, count, PrefTag, ShapingFeatureFlags.ManualZwj | ShapingFeatureFlags.PerSyllable, null, this.pauseAction);
         this.EnableFeature(buffer, index, count, BlwfTag, ShapingFeatureFlags.ManualZwj | ShapingFeatureFlags.PerSyllable, null, this.pauseAction);
         this.EnableFeature(buffer, index, count, PstfTag, ShapingFeatureFlags.ManualZwj | ShapingFeatureFlags.PerSyllable, null, this.clearSyllablesAction);

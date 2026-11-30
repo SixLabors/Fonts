@@ -252,7 +252,11 @@ public static class TextMeasurer
     /// or <see cref="FontRectangle.Empty"/> when no glyph participates in rendering.
     /// </returns>
     public static FontRectangle MeasureRenderableBounds(ReadOnlySpan<ushort> glyphIds, ReadOnlySpan<Vector2> points, GlyphOptions options)
-        => MeasureGlyphs(glyphIds, points, options, static (metrics, options) => FontRectangle.Union(GetAbsoluteAdvance(metrics, options), GetGlyphBounds(metrics, options)));
+        => MeasureGlyphs(
+            glyphIds,
+            points,
+            options,
+            static (metrics, options) => FontRectangle.Union(GetAbsoluteAdvance(metrics, options), GetGlyphBounds(metrics, options)));
 
     /// <summary>
     /// Measures the full renderable bounds of shaped glyphs in pixel units.
@@ -264,7 +268,10 @@ public static class TextMeasurer
     /// <see cref="FontRectangle.Empty"/> when no glyph participates in rendering.
     /// </returns>
     public static FontRectangle MeasureRenderableBounds(TextShapingBuffer buffer, GlyphOptions options)
-        => MeasureGlyphs(buffer, options, static (metrics, options) => FontRectangle.Union(GetAbsoluteAdvance(metrics, options), GetGlyphBounds(metrics, options)));
+        => MeasureGlyphs(
+            buffer,
+            options,
+            static (metrics, options) => FontRectangle.Union(GetAbsoluteAdvance(metrics, options), GetGlyphBounds(metrics, options)));
 
     /// <inheritdoc cref="GetGlyphMetrics(ReadOnlySpan{char}, TextOptions)"/>
     public static ReadOnlyMemory<GlyphMetrics> GetGlyphMetrics(string text, TextOptions options)
@@ -533,7 +540,12 @@ public static class TextMeasurer
     /// A read-only memory region containing merged, x-sorted interval pairs
     /// (start, end, start, end, ...); empty when no outline crosses the band.
     /// </returns>
-    public static ReadOnlyMemory<float> GetIntersections(ReadOnlySpan<ushort> glyphIds, ReadOnlySpan<Vector2> points, GlyphOptions options, float lowerLimit, float upperLimit)
+    public static ReadOnlyMemory<float> GetIntersections(
+        ReadOnlySpan<ushort> glyphIds,
+        ReadOnlySpan<Vector2> points,
+        GlyphOptions options,
+        float lowerLimit,
+        float upperLimit)
     {
         Guard.NotNull(options, nameof(options));
 
@@ -660,7 +672,11 @@ public static class TextMeasurer
     /// <param name="options">The glyph options, including the font and layout mode.</param>
     /// <param name="measure">The per-glyph measurement to union.</param>
     /// <returns>The union of the per-glyph measurements, or <see cref="FontRectangle.Empty"/>.</returns>
-    private static FontRectangle MeasureGlyphs(ReadOnlySpan<ushort> glyphIds, ReadOnlySpan<Vector2> points, GlyphOptions options, Func<FontGlyphMetrics, GlyphOptions, FontRectangle> measure)
+    private static FontRectangle MeasureGlyphs(
+        ReadOnlySpan<ushort> glyphIds,
+        ReadOnlySpan<Vector2> points,
+        GlyphOptions options,
+        Func<FontGlyphMetrics, GlyphOptions, FontRectangle> measure)
     {
         Guard.NotNull(options, nameof(options));
         Guard.IsTrue(glyphIds.Length == points.Length, nameof(points), "Glyph id and point counts must match.");
@@ -762,7 +778,11 @@ public static class TextMeasurer
     /// <param name="measure">The per-glyph measurement to union.</param>
     /// <returns>The union of the per-glyph measurements, or <see cref="FontRectangle.Empty"/>.</returns>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static FontRectangle MeasureMultilineGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<int> lineEnds, GlyphOptions options, Func<FontGlyphMetrics, GlyphOptions, FontRectangle> measure)
+    private static FontRectangle MeasureMultilineGlyphs(
+        ReadOnlySpan<ShapedGlyph> glyphs,
+        ReadOnlySpan<int> lineEnds,
+        GlyphOptions options,
+        Func<FontGlyphMetrics, GlyphOptions, FontRectangle> measure)
     {
         Vector2 baselineOrigin = options.Origin;
         float scale = options.Dpi / 72F;

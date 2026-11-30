@@ -345,7 +345,15 @@ internal sealed class IndicShaper : DefaultShaper
         this.AddFeature(buffer, index, count, PstfTag, ShapingFeatureFlags.ManualJoiners | ShapingFeatureFlags.PerSyllable, false, null, null);
         this.EnableFeature(buffer, index, count, VatuTag, ShapingFeatureFlags.ManualJoiners | ShapingFeatureFlags.PerSyllable);
         this.EnableFeature(buffer, index, count, CjctTag, ShapingFeatureFlags.ManualJoiners | ShapingFeatureFlags.PerSyllable);
-        this.AddFeature(buffer, index, count, CfarTag, ShapingFeatureFlags.ManualJoiners | ShapingFeatureFlags.PerSyllable, false, null, this.finalReorderAction);
+        this.AddFeature(
+            buffer,
+            index,
+            count,
+            CfarTag,
+            ShapingFeatureFlags.ManualJoiners | ShapingFeatureFlags.PerSyllable,
+            false,
+            null,
+            this.finalReorderAction);
 
         this.AddFeature(buffer, index, count, InitTag, ShapingFeatureFlags.ManualJoiners | ShapingFeatureFlags.PerSyllable, false, null, null);
         this.EnableFeature(buffer, index, count, PresTag, ShapingFeatureFlags.ManualJoiners | ShapingFeatureFlags.PerSyllable);
@@ -497,11 +505,26 @@ internal sealed class IndicShaper : DefaultShaper
             // The shaper and plan have the same lifetime. Capture these resolved
             // feature lists once because consonant classification probes them
             // repeatedly for every Indic segment shaped by the cached plan.
-            this.rphfProbeLookups = plan.TryGetGSubFeatureLookups(in RphfTag, out List<(Tag Feature, ushort Index, LookupTable LookupTable)>? rphfLookups) ? rphfLookups : null;
-            this.prefProbeLookups = plan.TryGetGSubFeatureLookups(in PrefTag, out List<(Tag Feature, ushort Index, LookupTable LookupTable)>? prefLookups) ? prefLookups : null;
-            this.blwfProbeLookups = plan.TryGetGSubFeatureLookups(in BlwfTag, out List<(Tag Feature, ushort Index, LookupTable LookupTable)>? blwfLookups) ? blwfLookups : null;
-            this.pstfProbeLookups = plan.TryGetGSubFeatureLookups(in PstfTag, out List<(Tag Feature, ushort Index, LookupTable LookupTable)>? pstfLookups) ? pstfLookups : null;
-            this.vatuProbeLookups = plan.TryGetGSubFeatureLookups(in VatuTag, out List<(Tag Feature, ushort Index, LookupTable LookupTable)>? vatuLookups) ? vatuLookups : null;
+            this.rphfProbeLookups = plan.TryGetGSubFeatureLookups(in RphfTag, out List<(Tag Feature, ushort Index, LookupTable LookupTable)>? rphfLookups)
+                ? rphfLookups
+                : null;
+
+            this.prefProbeLookups = plan.TryGetGSubFeatureLookups(in PrefTag, out List<(Tag Feature, ushort Index, LookupTable LookupTable)>? prefLookups)
+                ? prefLookups
+                : null;
+
+            this.blwfProbeLookups = plan.TryGetGSubFeatureLookups(in BlwfTag, out List<(Tag Feature, ushort Index, LookupTable LookupTable)>? blwfLookups)
+                ? blwfLookups
+                : null;
+
+            this.pstfProbeLookups = plan.TryGetGSubFeatureLookups(in PstfTag, out List<(Tag Feature, ushort Index, LookupTable LookupTable)>? pstfLookups)
+                ? pstfLookups
+                : null;
+
+            this.vatuProbeLookups = plan.TryGetGSubFeatureLookups(in VatuTag, out List<(Tag Feature, ushort Index, LookupTable LookupTable)>? vatuLookups)
+                ? vatuLookups
+                : null;
+
             this.probeLookupsResolved = true;
         }
 
@@ -869,7 +892,8 @@ internal sealed class IndicShaper : DefaultShaper
                 if (item.Syllable.Type != SyllableType.None)
                 {
                     Categories category = item.Syllable.IndicCategory;
-                    if ((FlagUnsafe(category) & (JoinerFlags | Flag(Categories.N) | Flag(Categories.RS) | Flag(Categories.CM) | (HalantFlags & FlagUnsafe(category)))) != 0)
+                    if ((FlagUnsafe(category) & (JoinerFlags | Flag(Categories.N) | Flag(Categories.RS) |
+                        Flag(Categories.CM) | (HalantFlags & FlagUnsafe(category)))) != 0)
                     {
                         item.Syllable.IndicPosition = lastPosition;
                         if (category == Categories.H && item.Syllable.IndicPosition == Positions.Pre_M)

@@ -772,7 +772,9 @@ internal sealed class BidiAlgorithm
                 // Use the original type because an explicit override can replace the working type.
                 int lastCharacterIndex = this.isolatedRunMapping[this.isolatedRunMapping.Length - 1];
                 BidiCharacterType lastType = this.originalTypes[lastCharacterIndex];
-                if ((lastType == BidiCharacterType.LeftToRightIsolate || lastType == BidiCharacterType.RightToLeftIsolate || lastType == BidiCharacterType.FirstStrongIsolate) &&
+                if ((lastType == BidiCharacterType.LeftToRightIsolate ||
+                    lastType == BidiCharacterType.RightToLeftIsolate ||
+                    lastType == BidiCharacterType.FirstStrongIsolate) &&
                     this.isolatePairs.TryGetValue(lastCharacterIndex, out int continuationIndex))
                 {
                     if (runIndices.IsEmpty)

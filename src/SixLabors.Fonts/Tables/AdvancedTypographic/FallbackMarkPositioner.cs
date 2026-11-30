@@ -463,8 +463,10 @@ internal static class FallbackMarkPositioner
             {
                 combiningClass = codePoint.Value switch
                 {
-                    ThaiMaiHanAkat or ThaiSaraI or ThaiSaraIi or ThaiSaraUe or ThaiSaraUee or ThaiMaiTaikhu or ThaiThanthakhat or ThaiNikhahit or ThaiYamakkan => AboveRight,
-                    LaoMaiKan or LaoVowelSignI or LaoVowelSignIi or LaoVowelSignY or LaoVowelSignYy or LaoMaiKon or LaoCancellationMark or LaoNiggahita => Above,
+                    ThaiMaiHanAkat or ThaiSaraI or ThaiSaraIi or ThaiSaraUe or ThaiSaraUee or
+                        ThaiMaiTaikhu or ThaiThanthakhat or ThaiNikhahit or ThaiYamakkan => AboveRight,
+                    LaoMaiKan or LaoVowelSignI or LaoVowelSignIi or LaoVowelSignY or LaoVowelSignYy or
+                        LaoMaiKon or LaoCancellationMark or LaoNiggahita => Above,
                     LaoSemivowelLo => Below,
                     _ => 0
                 };

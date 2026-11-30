@@ -31,7 +31,17 @@ internal abstract partial class MorphSubTable
         /// <param name="actionBase">The offset of the classic action array from the state table header.</param>
         /// <param name="componentBase">The classic component array base in 16-bit words.</param>
         /// <param name="glyphBase">The offset of the classic ligature glyph array from the state table header.</param>
-        public LigatureSubTable(byte coverage, uint featureFlags, AatStateTable machine, bool extended, uint[] actions, ushort[] components, ushort[] glyphs, int actionBase, int componentBase, int glyphBase)
+        public LigatureSubTable(
+            byte coverage,
+            uint featureFlags,
+            AatStateTable machine,
+            bool extended,
+            uint[] actions,
+            ushort[] components,
+            ushort[] glyphs,
+            int actionBase,
+            int componentBase,
+            int glyphBase)
             : base(coverage, featureFlags, machine)
         {
             this.extended = extended;
@@ -73,7 +83,9 @@ internal abstract partial class MorphSubTable
                 // Subtract the array's offset and divide by four bytes per action.
                 int action = this.extended
                     ? ((flags & LigatureFlags.PerformAction) != 0 ? entry.First : -1)
-                    : ((entry.Flags & (ushort)LigatureFlags.ClassicActionOffsetMask) != 0 ? ((entry.Flags & (ushort)LigatureFlags.ClassicActionOffsetMask) - this.actionBase) / 4 : -1);
+                    : ((entry.Flags & (ushort)LigatureFlags.ClassicActionOffsetMask) != 0
+                        ? ((entry.Flags & (ushort)LigatureFlags.ClassicActionOffsetMask) - this.actionBase) / 4
+                        : -1);
 
                 if (!atEnd && action >= 0 && depth > 0)
                 {

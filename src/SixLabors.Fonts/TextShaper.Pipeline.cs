@@ -160,7 +160,12 @@ public static partial class TextShaper
     /// instead of the browser layout contract.
     /// </param>
     /// <returns>The positioned buffer.</returns>
-    private static ShapingBuffer ShapeCore(ReadOnlySpan<char> text, TextOptions options, ShapingScratch scratch, IReadOnlyList<TextRun>? prebuiltRuns, bool useShapingVerticalOrigin)
+    private static ShapingBuffer ShapeCore(
+        ReadOnlySpan<char> text,
+        TextOptions options,
+        ShapingScratch scratch,
+        IReadOnlyList<TextRun>? prebuiltRuns,
+        bool useShapingVerticalOrigin)
     {
         ShapingBuffer shaped = scratch.Prepare(options);
         shaped.UseShapingVerticalOrigin = useShapingVerticalOrigin;
@@ -224,7 +229,15 @@ public static partial class TextShaper
                     ArraySlice<BidiCharacterType> paragraphTypes = bidiData.Types.Slice(paragraphStart, paragraphLength);
                     ArraySlice<BidiPairedBracketType> paragraphBracketTypes = bidiData.PairedBracketTypes.Slice(paragraphStart, paragraphLength);
                     ArraySlice<int> paragraphBracketValues = bidiData.PairedBracketValues.Slice(paragraphStart, paragraphLength);
-                    bidi.Process(paragraphTypes, paragraphBracketTypes, paragraphBracketValues, (sbyte)options.TextDirection, bidiData.HasBrackets, bidiData.HasEmbeddings, bidiData.HasIsolates, paragraphLevels);
+                    bidi.Process(
+                        paragraphTypes,
+                        paragraphBracketTypes,
+                        paragraphBracketValues,
+                        (sbyte)options.TextDirection,
+                        bidiData.HasBrackets,
+                        bidiData.HasEmbeddings,
+                        bidiData.HasIsolates,
+                        paragraphLevels);
 
                     AppendBidiRuns(scratch, paragraphLevels, paragraphStart);
                 }
@@ -593,7 +606,15 @@ public static partial class TextShaper
             // The projection reads the glyph id and default advance from the
             // metrics entry, so the invisible glyph's metrics replace it.
             TextRun textRun = shaped.TextRuns[data.TextRunIndex];
-            entry.Metrics = font.FontMetrics.GetGlyphMetrics(space, invisible, textRun.TextAttributes, textRun.TextDecorations, layoutMode, textRun.ColorFontSupport ?? colorFontSupport, textRun.FontPalette ?? fontPalette);
+            entry.Metrics = font.FontMetrics.GetGlyphMetrics(
+                space,
+                invisible,
+                textRun.TextAttributes,
+                textRun.TextDecorations,
+                layoutMode,
+                textRun.ColorFontSupport ?? colorFontSupport,
+                textRun.FontPalette ?? fontPalette);
+
             shaped.SetGlyphId(i, invisible);
             data.IsHidden = true;
         }
@@ -643,7 +664,8 @@ public static partial class TextShaper
 
         // An invisible character can affect the glyph before it. Try that
         // glyph's font first so both characters can stay in one shaping span.
-        if (preferredFontIndex != 0 && TryMapFallbackGlyph(buffer, index, next, fallbackFonts, preferredFontIndex, precedingFontIndex, ref baseMapping, ref consumed))
+        if (preferredFontIndex != 0 &&
+            TryMapFallbackGlyph(buffer, index, next, fallbackFonts, preferredFontIndex, precedingFontIndex, ref baseMapping, ref consumed))
         {
             return;
         }
@@ -935,7 +957,8 @@ public static partial class TextShaper
                     run = new(script, culture, featureTags, vertical);
                 }
 
-                if (needsNativeDirection && (options.Script is not null || run.Script is not (ScriptClass.Common or ScriptClass.Inherited or ScriptClass.Unknown)))
+                if (needsNativeDirection &&
+                    (options.Script is not null || run.Script is not (ScriptClass.Common or ScriptClass.Inherited or ScriptClass.Unknown)))
                 {
                     nativeDirection = ScriptDirectionData.GetDirection(options.Script ?? run.Script);
                     needsNativeDirection = false;

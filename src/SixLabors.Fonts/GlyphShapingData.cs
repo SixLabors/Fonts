@@ -515,7 +515,10 @@ internal struct GlyphShapingData
 
     private readonly string DebuggerDisplay
         => FormattableString
-        .Invariant($" {this.GlyphId} : {this.CodePoint.ToDebuggerDisplay()} : {CodePoint.GetScriptClass(this.CodePoint)} : {this.Direction} : run {this.TextRunIndex} : {this.LigatureId} : {this.LigatureComponent} : {this.IsDecomposed}");
+        .Invariant(
+            $" {this.GlyphId} : {this.CodePoint.ToDebuggerDisplay()} : {
+                CodePoint.GetScriptClass(this.CodePoint)} : {this.Direction} : run {this.TextRunIndex} : {
+                this.LigatureId} : {this.LigatureComponent} : {this.IsDecomposed}");
 
     /// <summary>
     /// Resets the registered and enabled feature masks to the seeded global bit

@@ -584,7 +584,12 @@ internal static partial class TextLayout
 
                 visitor.Visit(
                     new GlyphLayout(
-                    new Glyph(metric, data.PointSize, hardBreakPositioned.TextRun, hardBreakPositioned.Offset, new Vector2(hardBreakPositioned.AdvanceWidth, hardBreakPositioned.AdvanceHeight)),
+                    new Glyph(
+                        metric,
+                        data.PointSize,
+                        hardBreakPositioned.TextRun,
+                        hardBreakPositioned.Offset,
+                        new Vector2(hardBreakPositioned.AdvanceWidth, hardBreakPositioned.AdvanceHeight)),
                     data.Font,
                     boundsLocation,
                     hardBreakGlyphOrigin,
@@ -823,7 +828,12 @@ internal static partial class TextLayout
 
                 visitor.Visit(
                     new GlyphLayout(
-                    new Glyph(metric, data.PointSize, hardBreakPositioned.TextRun, hardBreakPositioned.Offset, new Vector2(hardBreakPositioned.AdvanceWidth, hardBreakPositioned.AdvanceHeight)),
+                    new Glyph(
+                        metric,
+                        data.PointSize,
+                        hardBreakPositioned.TextRun,
+                        hardBreakPositioned.Offset,
+                        new Vector2(hardBreakPositioned.AdvanceWidth, hardBreakPositioned.AdvanceHeight)),
                     data.Font,
                     boundsLocation,
                     hardBreakGlyphOrigin,
@@ -1089,7 +1099,12 @@ internal static partial class TextLayout
 
                 visitor.Visit(
                     new GlyphLayout(
-                    new Glyph(metric, data.PointSize, hardBreakPositioned.TextRun, hardBreakPositioned.Offset, new Vector2(hardBreakPositioned.AdvanceWidth, hardBreakPositioned.AdvanceHeight)),
+                    new Glyph(
+                        metric,
+                        data.PointSize,
+                        hardBreakPositioned.TextRun,
+                        hardBreakPositioned.Offset,
+                        new Vector2(hardBreakPositioned.AdvanceWidth, hardBreakPositioned.AdvanceHeight)),
                     data.Font,
                     boundsLocation,
                     hardBreakGlyphOrigin,
@@ -1147,7 +1162,12 @@ internal static partial class TextLayout
 
                     visitor.Visit(
                         new GlyphLayout(
-                        new Glyph(metric, data.PointSize, positioned.TextRun, positioned.Offset, new Vector2(positioned.AdvanceWidth, positioned.AdvanceHeight)),
+                        new Glyph(
+                            metric,
+                            data.PointSize,
+                            positioned.TextRun,
+                            positioned.Offset,
+                            new Vector2(positioned.AdvanceWidth, positioned.AdvanceHeight)),
                         data.Font,
                         advanceOrigin,
                         glyphOrigin,
@@ -1208,7 +1228,12 @@ internal static partial class TextLayout
 
                     visitor.Visit(
                         new GlyphLayout(
-                        new Glyph(metric, data.PointSize, positioned.TextRun, positioned.Offset, new Vector2(positioned.AdvanceWidth, positioned.AdvanceHeight)),
+                        new Glyph(
+                            metric,
+                            data.PointSize,
+                            positioned.TextRun,
+                            positioned.Offset,
+                            new Vector2(positioned.AdvanceWidth, positioned.AdvanceHeight)),
                         data.Font,
                         advanceOrigin,
                         glyphOrigin,

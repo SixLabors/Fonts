@@ -83,7 +83,13 @@ internal abstract partial class KerxSubTable
     /// <param name="anchors">The anchor table, if present.</param>
     /// <param name="crossStream">The cross-stream adjustments indexed from the start of the run.</param>
     /// <returns>Whether the subtable changed a live glyph's position or attachment.</returns>
-    public abstract bool Apply(FontMetrics font, ShapingBuffer buffer, AatStateTable.Traversal traversal, bool requestedKerning, AatAnchorTable? anchors, scoped Span<(int Value, bool Reset)> crossStream);
+    public abstract bool Apply(
+        FontMetrics font,
+        ShapingBuffer buffer,
+        AatStateTable.Traversal traversal,
+        bool requestedKerning,
+        AatAnchorTable? anchors,
+        scoped Span<(int Value, bool Reset)> crossStream);
 
     /// <summary>
     /// Records a cross-stream adjustment or a reset of the running offset.

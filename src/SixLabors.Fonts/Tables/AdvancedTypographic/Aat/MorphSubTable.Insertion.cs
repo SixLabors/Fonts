@@ -19,7 +19,15 @@ internal abstract partial class MorphSubTable
     /// <param name="coverage">The coverage flags for the subtable.</param>
     /// <param name="featureFlags">The feature flags that enable the subtable.</param>
     /// <returns>The insertion subtable, or <see langword="null"/> if no valid insertion list exists.</returns>
-    private static InsertionSubTable? LoadInsertion(BigEndianBinaryReader reader, long start, long end, ReadOnlySpan<long> sections, AatStateTable machine, bool indexed, byte coverage, uint featureFlags)
+    private static InsertionSubTable? LoadInsertion(
+        BigEndianBinaryReader reader,
+        long start,
+        long end,
+        ReadOnlySpan<long> sections,
+        AatStateTable machine,
+        bool indexed,
+        byte coverage,
+        uint featureFlags)
     {
         if (indexed)
         {
@@ -109,7 +117,16 @@ internal abstract partial class MorphSubTable
                 bool beforeCurrent = (flags & InsertionFlags.BeforeCurrent) != 0;
 
                 // Move the five-bit current count to the low end before inserting.
-                this.Insert(buffer, ref traversal, traversal.Position, entry.First, (entry.Flags & (ushort)InsertionFlags.CurrentCountMask) >> 5, beforeCurrent, entry.Advances, maxCount);
+                this.Insert(
+                    buffer,
+                    ref traversal,
+                    traversal.Position,
+                    entry.First,
+                    (entry.Flags & (ushort)InsertionFlags.CurrentCountMask) >> 5,
+                    beforeCurrent,
+                    entry.Advances,
+                    maxCount);
+
                 if (atEnd)
                 {
                     break;
@@ -133,7 +150,15 @@ internal abstract partial class MorphSubTable
         /// <param name="before">Whether to insert before the glyph at the given index.</param>
         /// <param name="advance">Whether to advance over the inserted glyphs.</param>
         /// <param name="maxCount">The maximum number of glyphs that the buffer can hold during shaping.</param>
-        private void Insert(ShapingBuffer buffer, ref AatStateTable.Traversal traversal, int index, ushort action, int count, bool before, bool advance, int maxCount)
+        private void Insert(
+            ShapingBuffer buffer,
+            ref AatStateTable.Traversal traversal,
+            int index,
+            ushort action,
+            int count,
+            bool before,
+            bool advance,
+            int maxCount)
         {
             // A separate insertion array uses indices. A classic direct offset is
             // rebased to the first referenced word read from the subtable.
@@ -206,7 +231,15 @@ internal abstract partial class MorphSubTable
                     {
                         // Appends keep their source input index. Insert adopts
                         // the index of the following glyph, which is absent here.
-                        buffer.AddGlyph(glyphId, source.CodePoint, source.Direction, source.TextRunIndex, source.CodePointIndex, source.StringIndex, source.GraphemeIndex);
+                        buffer.AddGlyph(
+                            glyphId,
+                            source.CodePoint,
+                            source.Direction,
+                            source.TextRunIndex,
+                            source.CodePointIndex,
+                            source.StringIndex,
+                            source.GraphemeIndex);
+
                         buffer[live] = source;
                     }
                     else

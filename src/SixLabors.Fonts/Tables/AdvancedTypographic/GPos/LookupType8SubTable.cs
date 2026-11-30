@@ -267,7 +267,15 @@ internal static class LookupType8SubTable
             {
                 ChainedClassSequenceRuleTable rule = rules[lookupIndex];
 
-                if (!AdvancedTypographicUtils.ApplyChainedClassSequenceRule(iterator, rule, this.inputClassDefinitionTable, this.backtrackClassDefinitionTable, this.lookaheadClassDefinitionTable, buffer.LookupMask, matchPositions[1..], out int matchEnd))
+                if (!AdvancedTypographicUtils.ApplyChainedClassSequenceRule(
+                    iterator,
+                    rule,
+                    this.inputClassDefinitionTable,
+                    this.backtrackClassDefinitionTable,
+                    this.lookaheadClassDefinitionTable,
+                    buffer.LookupMask,
+                    matchPositions[1..],
+                    out int matchEnd))
                 {
                     continue;
                 }
@@ -382,7 +390,19 @@ internal static class LookupType8SubTable
             // first glyph, so the match fills every position nested lookups
             // address.
             Span<int> matchPositions = buffer.GetContextMatchPositions()[..AdvancedTypographicUtils.MaxContextLength];
-            if (!AdvancedTypographicUtils.CheckAllCoverages(fontMetrics, this.LookupFlags, this.MarkFilteringSet, buffer, index, count, this.inputCoverageTables, this.backtrackCoverageTables, this.lookaheadCoverageTables, buffer.LookupMask, matchPositions, out int matchEnd))
+            if (!AdvancedTypographicUtils.CheckAllCoverages(
+                fontMetrics,
+                this.LookupFlags,
+                this.MarkFilteringSet,
+                buffer,
+                index,
+                count,
+                this.inputCoverageTables,
+                this.backtrackCoverageTables,
+                this.lookaheadCoverageTables,
+                buffer.LookupMask,
+                matchPositions,
+                out int matchEnd))
             {
                 return false;
             }

@@ -84,7 +84,14 @@ internal abstract partial class KerxSubTable
     /// <param name="coverage">The coverage flags for the subtable.</param>
     /// <param name="tupleCount">The number of values per kerning tuple.</param>
     /// <returns>The matrix subtable, or <see langword="null"/> if its data is invalid.</returns>
-    private static KerningMatrixSubTable? LoadMatrix(BigEndianBinaryReader reader, long start, long end, int glyphCount, byte format, byte coverage, uint tupleCount)
+    private static KerningMatrixSubTable? LoadMatrix(
+        BigEndianBinaryReader reader,
+        long start,
+        long end,
+        int glyphCount,
+        byte format,
+        byte coverage,
+        uint tupleCount)
     {
         // +--------+-----------+----------------------------------------------------------+
         // | Format | Type      | Description                                              |
@@ -196,7 +203,13 @@ internal abstract partial class KerxSubTable
         public abstract bool TryGetPairValue(ushort first, ushort second, out int value);
 
         /// <inheritdoc />
-        public override bool Apply(FontMetrics font, ShapingBuffer buffer, AatStateTable.Traversal traversal, bool requestedKerning, AatAnchorTable? anchors, scoped Span<(int Value, bool Reset)> crossStream)
+        public override bool Apply(
+            FontMetrics font,
+            ShapingBuffer buffer,
+            AatStateTable.Traversal traversal,
+            bool requestedKerning,
+            AatAnchorTable? anchors,
+            scoped Span<(int Value, bool Reset)> crossStream)
         {
             bool updated = false;
             bool isCrossStream = this.IsCrossStream;

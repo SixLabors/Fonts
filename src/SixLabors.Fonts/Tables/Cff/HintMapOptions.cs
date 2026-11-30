@@ -27,7 +27,21 @@ internal readonly struct HintMapOptions
     /// <param name="lockFixMapOk">Whether the charstring operators permit the close-lock map fixup.</param>
     /// <param name="horizontalScale">The factor converting design units into pixels across.</param>
     /// <param name="anchorScale">The factor converting design units into pixels up.</param>
-    public HintMapOptions(bool fitHorizontal, bool fitVertical, HintZone[] zones, HintZone[] familyZones, float blueFuzz, float blueScale, float blueShift, int expansionFactor, float[] standardWidths, float[] standardHeights, int linesPerEm, bool lockFixMapOk, float horizontalScale, float anchorScale)
+    public HintMapOptions(
+        bool fitHorizontal,
+        bool fitVertical,
+        HintZone[] zones,
+        HintZone[] familyZones,
+        float blueFuzz,
+        float blueScale,
+        float blueShift,
+        int expansionFactor,
+        float[] standardWidths,
+        float[] standardHeights,
+        int linesPerEm,
+        bool lockFixMapOk,
+        float horizontalScale,
+        float anchorScale)
     {
         this.FitHorizontal = fitHorizontal;
         this.FitVertical = fitVertical;

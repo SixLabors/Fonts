@@ -97,7 +97,13 @@ internal abstract partial class KerxSubTable
         }
 
         /// <inheritdoc />
-        public override bool Apply(FontMetrics font, ShapingBuffer buffer, AatStateTable.Traversal traversal, bool requestedKerning, AatAnchorTable? anchors, scoped Span<(int Value, bool Reset)> crossStream)
+        public override bool Apply(
+            FontMetrics font,
+            ShapingBuffer buffer,
+            AatStateTable.Traversal traversal,
+            bool requestedKerning,
+            AatAnchorTable? anchors,
+            scoped Span<(int Value, bool Reset)> crossStream)
         {
             bool updated = false;
 

@@ -207,7 +207,14 @@ internal sealed class TextLine
                 continue;
             }
 
-            FontRectangle bbox = metric.GetBoundingBox(layoutMode, Vector2.Zero, pointSize, metricsSpan[i].TextRun, metricsSpan[i].Offset, new Vector2(metricsSpan[i].AdvanceWidth, metricsSpan[i].AdvanceHeight));
+            FontRectangle bbox = metric.GetBoundingBox(
+                layoutMode,
+                Vector2.Zero,
+                pointSize,
+                metricsSpan[i].TextRun,
+                metricsSpan[i].Offset,
+                new Vector2(metricsSpan[i].AdvanceWidth, metricsSpan[i].AdvanceHeight));
+
             scaledMinY = MathF.Min(scaledMinY, bbox.Y);
         }
 
@@ -279,7 +286,13 @@ internal sealed class TextLine
             ? GlyphLayoutMode.Horizontal
             : GlyphLayoutMode.Vertical;
 
-        FontRectangle placeholderBox = placeholderGlyph.GetBoundingBox(placeholderMode, Vector2.Zero, run.PointSize, run.TextRun, Vector2.Zero, new Vector2(placeholderGlyph.AdvanceWidth, placeholderGlyph.AdvanceHeight));
+        FontRectangle placeholderBox = placeholderGlyph.GetBoundingBox(
+            placeholderMode,
+            Vector2.Zero,
+            run.PointSize,
+            run.TextRun,
+            Vector2.Zero,
+            new Vector2(placeholderGlyph.AdvanceWidth, placeholderGlyph.AdvanceHeight));
 
         IMetricsHeader metricsHeader = isPlaceholderHorizontal
             ? placeholderGlyph.FontMetrics.HorizontalMetrics

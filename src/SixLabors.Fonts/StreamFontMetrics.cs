@@ -34,7 +34,14 @@ internal partial class StreamFontMetrics : FontMetrics
     private readonly OutlineType outlineType;
 
     // https://docs.microsoft.com/en-us/typography/opentype/spec/otff#font-tables
-    private readonly ConcurrentDictionary<(int CodePoint, ushort Id, TextAttributes Attributes, ColorFontSupport ColorSupport, bool IsVerticalLayout, FontPalette? Palette), FontGlyphMetrics> glyphCache;
+    private readonly ConcurrentDictionary<(
+        int CodePoint,
+        ushort Id,
+        TextAttributes Attributes,
+        ColorFontSupport ColorSupport,
+        bool IsVerticalLayout,
+        FontPalette? Palette), FontGlyphMetrics> glyphCache;
+
     private readonly ConcurrentDictionary<(int CodePoint, int NextCodePoint), (bool Success, ushort GlyphId, bool SkipNextCodePoint)> glyphIdCache;
     private readonly ConcurrentDictionary<ushort, (bool Success, CodePoint CodePoint)> codePointCache;
     private readonly FontSource source;
@@ -445,7 +452,9 @@ internal partial class StreamFontMetrics : FontMetrics
     internal override bool HasColorTable(ColorFontSupport colorSupport)
     {
         ColrTable? colr = this.trueTypeFontTables?.Colr ?? this.compactFontTables?.Colr;
-        if (colr is not null && ((colorSupport & ColorFontSupport.ColrV0) == ColorFontSupport.ColrV0 || ((colorSupport & ColorFontSupport.ColrV1) == ColorFontSupport.ColrV1 && colr.Version >= 1)))
+        if (colr is not null &&
+            ((colorSupport & ColorFontSupport.ColrV0) == ColorFontSupport.ColrV0 ||
+                ((colorSupport & ColorFontSupport.ColrV1) == ColorFontSupport.ColrV1 && colr.Version >= 1)))
         {
             return true;
         }
@@ -977,7 +986,13 @@ internal partial class StreamFontMetrics : FontMetrics
         this.underlineThickness += (short)MathF.Round(processor.GetMVarDelta(MVarTag.UnderlineThickness));
     }
 
-    private static (int CodePoint, ushort Id, TextAttributes Attributes, ColorFontSupport ColorSupport, bool IsVerticalLayout, FontPalette? Palette) CreateCacheKey(
+    private static (
+        int CodePoint,
+        ushort Id,
+        TextAttributes Attributes,
+        ColorFontSupport ColorSupport,
+        bool IsVerticalLayout,
+        FontPalette? Palette) CreateCacheKey(
         in CodePoint codePoint,
         ushort glyphId,
         TextAttributes textAttributes,
@@ -997,8 +1012,24 @@ internal partial class StreamFontMetrics : FontMetrics
         FontPalette? palette)
         => this.outlineType switch
         {
-            OutlineType.TrueType => this.CreateTrueTypeGlyphMetrics(in codePoint, glyphId, glyphType, textAttributes, textDecorations, colorSupport, isVerticalLayout, palette),
-            OutlineType.CFF => this.CreateCffGlyphMetrics(in codePoint, glyphId, glyphType, textAttributes, textDecorations, colorSupport, isVerticalLayout, palette),
+            OutlineType.TrueType => this.CreateTrueTypeGlyphMetrics(
+                in codePoint,
+                glyphId,
+                glyphType,
+                textAttributes,
+                textDecorations,
+                colorSupport,
+                isVerticalLayout,
+                palette),
+            OutlineType.CFF => this.CreateCffGlyphMetrics(
+                in codePoint,
+                glyphId,
+                glyphType,
+                textAttributes,
+                textDecorations,
+                colorSupport,
+                isVerticalLayout,
+                palette),
             _ => throw new NotSupportedException(),
         };
 

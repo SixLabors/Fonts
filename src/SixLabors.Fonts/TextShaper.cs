@@ -112,7 +112,15 @@ public static partial class TextShaper
         {
             // Public shaping accepts shaping concerns only. Point size enters the
             // projection below; DPI and device coordinates remain renderer inputs.
-            TextOptions options = scratch.GetShapingOptions(font, buffer.TextDirection, buffer.Language, buffer.Script, buffer.LayoutMode, buffer.KerningMode, features, bidiMode);
+            TextOptions options = scratch.GetShapingOptions(
+                font,
+                buffer.TextDirection,
+                buffer.Language,
+                buffer.Script,
+                buffer.LayoutMode,
+                buffer.KerningMode,
+                features,
+                bidiMode);
 
             ShapingBuffer shaped = ShapeCore(buffer.Text, options, scratch, null, true);
             Span<int> lineEnds = default;

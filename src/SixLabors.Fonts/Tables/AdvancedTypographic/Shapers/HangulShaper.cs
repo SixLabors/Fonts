@@ -150,16 +150,48 @@ internal sealed class HangulShaper : DefaultShaper
     {
         // #             X                       L                       V                       T                       LV                           LVT                          M
         // State 0: start state
-        { new byte[] { None, 0 }, new byte[] { None, 1 }, new byte[] { None, 0 }, new byte[] { None, 0 }, new byte[] { Decompose, 2 }, new byte[] { Decompose, 3 }, new byte[] { Invalid, 0 } },
+        {
+            new byte[] { None, 0 },
+            new byte[] { None, 1 },
+            new byte[] { None, 0 },
+            new byte[] { None, 0 },
+            new byte[] { Decompose, 2 },
+            new byte[] { Decompose, 3 },
+            new byte[] { Invalid, 0 }
+        },
 
         // State 1: <L>
-        { new byte[] { None, 0 }, new byte[] { None, 1 }, new byte[] { Compose, 2 }, new byte[] { None, 0 }, new byte[] { Decompose, 2 }, new byte[] { Decompose, 3 }, new byte[] { Invalid, 0 } },
+        {
+            new byte[] { None, 0 },
+            new byte[] { None, 1 },
+            new byte[] { Compose, 2 },
+            new byte[] { None, 0 },
+            new byte[] { Decompose, 2 },
+            new byte[] { Decompose, 3 },
+            new byte[] { Invalid, 0 }
+        },
 
         // State 2: <L,V> or <LV>
-        { new byte[] { None, 0 }, new byte[] { None, 1 }, new byte[] { None, 0 }, new byte[] { Compose, 3 }, new byte[] { Decompose, 2 }, new byte[] { Decompose, 3 }, new byte[] { ToneMark, 0 } },
+        {
+            new byte[] { None, 0 },
+            new byte[] { None, 1 },
+            new byte[] { None, 0 },
+            new byte[] { Compose, 3 },
+            new byte[] { Decompose, 2 },
+            new byte[] { Decompose, 3 },
+            new byte[] { ToneMark, 0 }
+        },
 
         // State 3: <L,V,T> or <LVT>
-        { new byte[] { None, 0 }, new byte[] { None, 1 }, new byte[] { None, 0 }, new byte[] { None, 0 }, new byte[] { Decompose, 2 }, new byte[] { Decompose, 3 }, new byte[] { ToneMark, 0 } },
+        {
+            new byte[] { None, 0 },
+            new byte[] { None, 1 },
+            new byte[] { None, 0 },
+            new byte[] { None, 0 },
+            new byte[] { Decompose, 2 },
+            new byte[] { Decompose, 3 },
+            new byte[] { ToneMark, 0 }
+        },
     };
 
     /// <summary>
@@ -541,7 +573,14 @@ internal sealed class HangulShaper : DefaultShaper
         LayoutMode layoutMode = buffer.TextOptions.LayoutMode;
         ColorFontSupport colorFontSupport = textRun.ColorFontSupport ?? buffer.TextOptions.ColorFontSupport;
         FontPalette? fontPalette = textRun.FontPalette ?? buffer.TextOptions.FontPalette;
-        if (fontMetrics.TryGetGlyphMetrics(data.CodePoint, textAttributes, textDecorations, layoutMode, colorFontSupport, fontPalette, out FontGlyphMetrics? metrics)
+        if (fontMetrics.TryGetGlyphMetrics(
+            data.CodePoint,
+            textAttributes,
+            textDecorations,
+            layoutMode,
+            colorFontSupport,
+            fontPalette,
+            out FontGlyphMetrics? metrics)
             && metrics.AdvanceWidth == 0)
         {
             return;
@@ -576,7 +615,14 @@ internal sealed class HangulShaper : DefaultShaper
             LayoutMode layoutMode = buffer.TextOptions.LayoutMode;
             ColorFontSupport colorFontSupport = textRun.ColorFontSupport ?? buffer.TextOptions.ColorFontSupport;
             FontPalette? fontPalette = textRun.FontPalette ?? buffer.TextOptions.FontPalette;
-            if (fontMetrics.TryGetGlyphMetrics(data.CodePoint, textAttributes, textDecorations, layoutMode, colorFontSupport, fontPalette, out FontGlyphMetrics? metrics)
+            if (fontMetrics.TryGetGlyphMetrics(
+                data.CodePoint,
+                textAttributes,
+                textDecorations,
+                layoutMode,
+                colorFontSupport,
+                fontPalette,
+                out FontGlyphMetrics? metrics)
                 && metrics.AdvanceWidth != 0)
             {
                 after = true;

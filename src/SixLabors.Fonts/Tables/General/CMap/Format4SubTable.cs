@@ -272,7 +272,11 @@ internal sealed class Format4SubTable : CMapSubTable
         /// <param name="idDelta">The delta values for each segment.</param>
         /// <param name="idRangeOffset">The range offset values for each segment.</param>
         /// <returns>An array of <see cref="Segment"/> instances.</returns>
-        public static Segment[] Create(ReadOnlySpan<ushort> endCounts, ReadOnlySpan<ushort> startCode, ReadOnlySpan<short> idDelta, ReadOnlySpan<ushort> idRangeOffset)
+        public static Segment[] Create(
+            ReadOnlySpan<ushort> endCounts,
+            ReadOnlySpan<ushort> startCode,
+            ReadOnlySpan<short> idDelta,
+            ReadOnlySpan<ushort> idRangeOffset)
         {
             int count = endCounts.Length;
             Segment[] segments = new Segment[count];
