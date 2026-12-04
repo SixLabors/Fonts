@@ -57,12 +57,11 @@ internal static class TextNormalizer
     /// Normalizes the given run of the buffer.
     /// </summary>
     /// <param name="shaper">The shaper whose preference and joining rules apply.</param>
-    /// <param name="fontMetrics">The font metrics, which decide what the font can draw.</param>
     /// <param name="buffer">The glyph shaping buffer.</param>
     /// <param name="index">The zero-based index of the run's first record.</param>
     /// <param name="count">The number of records in the run.</param>
     /// <returns>The number of records the run gained or lost.</returns>
-    public static int Normalize(BaseShaper shaper, FontMetrics fontMetrics, ShapingBuffer buffer, int index, int count)
+    public static int Normalize(BaseShaper shaper, ShapingBuffer buffer, int index, int count)
     {
         NormalizationMode mode = shaper.NormalizationMode;
         if (mode == NormalizationMode.None || count == 0)
@@ -90,7 +89,7 @@ internal static class TextNormalizer
         // A character standing on its own that the font already draws is left
         // untouched, unless the shaper asked for everything to come apart.
         bool mayShortCircuit = mode != NormalizationMode.ComposedDiacriticsNoShortCircuit;
-        bool allMarksSeenAlone = Decompose(shaper, fontMetrics, buffer, index, ref count, mayShortCircuit);
+        bool allMarksSeenAlone = Decompose(shaper, buffer, index, ref count, mayShortCircuit);
 
         if (!allMarksSeenAlone)
         {
@@ -98,7 +97,7 @@ internal static class TextNormalizer
 
             if (mode is NormalizationMode.ComposedDiacritics or NormalizationMode.ComposedDiacriticsNoShortCircuit)
             {
-                Compose(shaper, fontMetrics, buffer, index, ref count);
+                Compose(shaper, buffer, index, ref count);
             }
         }
 
@@ -131,7 +130,6 @@ internal static class TextNormalizer
     /// marks always comes apart, so that the marks can be ordered against the parts.
     /// </summary>
     /// <param name="shaper">The shaper whose joining rules apply.</param>
-    /// <param name="fontMetrics">The font metrics.</param>
     /// <param name="buffer">The glyph shaping buffer.</param>
     /// <param name="index">The zero-based index of the run's first record.</param>
     /// <param name="count">The number of records in the run, updated as it changes.</param>
@@ -140,7 +138,7 @@ internal static class TextNormalizer
     /// <see langword="true"/> when no character of the run was followed by a mark, so
     /// there is nothing to order and nothing to join.
     /// </returns>
-    private static bool Decompose(BaseShaper shaper, FontMetrics fontMetrics, ShapingBuffer buffer, int index, ref int count, bool mayShortCircuit)
+    private static bool Decompose(BaseShaper shaper, ShapingBuffer buffer, int index, ref int count, bool mayShortCircuit)
     {
         bool allSimple = true;
         int i = index;
@@ -164,7 +162,7 @@ internal static class TextNormalizer
             // Up to that point the characters stand alone.
             while (i < markStart)
             {
-                int delta = DecomposeOne(shaper, fontMetrics, buffer, i, mayShortCircuit, out int produced);
+                int delta = DecomposeOne(shaper, buffer, i, mayShortCircuit, out int produced);
                 end += delta;
                 i += produced;
             }
@@ -185,7 +183,7 @@ internal static class TextNormalizer
 
             while (i < markEnd)
             {
-                int delta = DecomposeOne(shaper, fontMetrics, buffer, i, false, out int produced);
+                int delta = DecomposeOne(shaper, buffer, i, false, out int produced);
                 end += delta;
                 markEnd += delta;
                 i += produced;
@@ -201,7 +199,6 @@ internal static class TextNormalizer
     /// them.
     /// </summary>
     /// <param name="shaper">The shaper whose joining rules apply.</param>
-    /// <param name="fontMetrics">The font metrics.</param>
     /// <param name="buffer">The glyph shaping buffer.</param>
     /// <param name="i">The zero-based index of the record.</param>
     /// <param name="mayShortCircuit">Whether a character the font draws may be passed over.</param>
@@ -210,17 +207,17 @@ internal static class TextNormalizer
     /// character stood, which is how far the caller advances.
     /// </param>
     /// <returns>The number of records the buffer gained.</returns>
-    private static int DecomposeOne(BaseShaper shaper, FontMetrics fontMetrics, ShapingBuffer buffer, int i, bool mayShortCircuit, out int produced)
+    private static int DecomposeOne(BaseShaper shaper, ShapingBuffer buffer, int i, bool mayShortCircuit, out int produced)
     {
         CodePoint codePoint = buffer[i].CodePoint;
 
-        if (codePoint.Value == NonBreakingHyphenCodePoint && !fontMetrics.TryGetGlyphId(codePoint, out _))
+        if (codePoint.Value == NonBreakingHyphenCodePoint && !buffer.TryGetGlyphId(codePoint, out _))
         {
             // The non-breaking character changes line-breaking behavior, not its
             // visible form. When the font omits it, use the ordinary hyphen glyph
             // while retaining the original text bookkeeping on the record.
             CodePoint hyphen = new(HyphenCodePoint);
-            if (fontMetrics.TryGetGlyphId(hyphen, out ushort hyphenGlyph))
+            if (buffer.TryGetGlyphId(hyphen, out ushort hyphenGlyph))
             {
                 buffer.SetGlyphId(i, hyphenGlyph);
                 produced = 1;
@@ -239,13 +236,13 @@ internal static class TextNormalizer
             return 0;
         }
 
-        if (mayShortCircuit && fontMetrics.TryGetGlyphId(codePoint, out _))
+        if (mayShortCircuit && buffer.TryGetGlyphId(codePoint, out _))
         {
             produced = 1;
             return 0;
         }
 
-        if (TryWriteDecomposition(shaper, fontMetrics, buffer, i, codePoint, mayShortCircuit, out produced))
+        if (TryWriteDecomposition(shaper, buffer, i, codePoint, mayShortCircuit, out produced))
         {
             return produced - 1;
         }
@@ -261,7 +258,6 @@ internal static class TextNormalizer
     /// it stands for the substitution passes to deal with.
     /// </summary>
     /// <param name="shaper">The shaper whose joining rules apply.</param>
-    /// <param name="fontMetrics">The font metrics.</param>
     /// <param name="buffer">The glyph shaping buffer.</param>
     /// <param name="i">The zero-based index of the record.</param>
     /// <param name="codePoint">The character to take apart.</param>
@@ -270,7 +266,6 @@ internal static class TextNormalizer
     /// <returns><see langword="true"/> when the character came apart.</returns>
     private static bool TryWriteDecomposition(
         BaseShaper shaper,
-        FontMetrics fontMetrics,
         ShapingBuffer buffer,
         int i,
         CodePoint codePoint,
@@ -285,7 +280,7 @@ internal static class TextNormalizer
         Span<ushort> glyphs = stackalloc ushort[MaxDecompositionParts];
 
         int gathered = 0;
-        if (!TryGather(shaper, fontMetrics, codePoint, parts, glyphs, mayShortCircuit, ref gathered))
+        if (!TryGather(shaper, buffer, codePoint, parts, glyphs, mayShortCircuit, ref gathered))
         {
             return false;
         }
@@ -315,7 +310,7 @@ internal static class TextNormalizer
     /// following the leading part down while the font cannot draw it.
     /// </summary>
     /// <param name="shaper">The shaper whose joining rules apply.</param>
-    /// <param name="fontMetrics">The font metrics.</param>
+    /// <param name="buffer">The glyph shaping buffer, which resolves glyphs in the font of the span.</param>
     /// <param name="codePoint">The character to take apart.</param>
     /// <param name="parts">The characters gathered so far.</param>
     /// <param name="glyphs">The glyphs of those characters.</param>
@@ -324,7 +319,7 @@ internal static class TextNormalizer
     /// <returns><see langword="true"/> when the whole chain resolved to drawable parts.</returns>
     private static bool TryGather(
         BaseShaper shaper,
-        FontMetrics fontMetrics,
+        ShapingBuffer buffer,
         CodePoint codePoint,
         Span<CodePoint> parts,
         Span<ushort> glyphs,
@@ -340,7 +335,7 @@ internal static class TextNormalizer
         // there has to be room left to record it.
         bool hasSecond = second.Value != 0;
         ushort secondId = 0;
-        if (hasSecond && (!fontMetrics.TryGetGlyphId(second, out secondId) || gathered + 2 > parts.Length))
+        if (hasSecond && (!buffer.TryGetGlyphId(second, out secondId) || gathered + 2 > parts.Length))
         {
             return false;
         }
@@ -348,7 +343,7 @@ internal static class TextNormalizer
         // The composed-diacritics mode keeps the shortest drawable leading part.
         // Indic and related shapers instead follow that part's decomposition to its
         // end even when the font can already draw it.
-        bool hasFirst = fontMetrics.TryGetGlyphId(first, out ushort firstId);
+        bool hasFirst = buffer.TryGetGlyphId(first, out ushort firstId);
         if (mayShortCircuit && hasFirst)
         {
             if (gathered + 1 > parts.Length)
@@ -366,7 +361,7 @@ internal static class TextNormalizer
             // starting length so a leading decomposition that cannot be completed
             // leaves no partial parts before the drawable leading fallback is used.
             int checkpoint = gathered;
-            if (!TryGather(shaper, fontMetrics, first, parts, glyphs, mayShortCircuit, ref gathered))
+            if (!TryGather(shaper, buffer, first, parts, glyphs, mayShortCircuit, ref gathered))
             {
                 gathered = checkpoint;
                 if (!hasFirst || gathered + 1 > parts.Length)
@@ -436,11 +431,10 @@ internal static class TextNormalizer
     /// <see cref="OrderMarks"/> is never broken.
     /// </summary>
     /// <param name="shaper">The shaper whose joining rules apply.</param>
-    /// <param name="fontMetrics">The font metrics.</param>
     /// <param name="buffer">The glyph shaping buffer.</param>
     /// <param name="index">The zero-based index of the run's first record.</param>
     /// <param name="count">The number of records in the run, updated as it changes.</param>
-    private static void Compose(BaseShaper shaper, FontMetrics fontMetrics, ShapingBuffer buffer, int index, ref int count)
+    private static void Compose(BaseShaper shaper, ShapingBuffer buffer, int index, ref int count)
     {
         int end = index + count;
         int starter = index;
@@ -468,7 +462,7 @@ internal static class TextNormalizer
 
             if (reachesStarter
                 && shaper.TryCompose(buffer[starter].CodePoint, codePoint, out CodePoint composed)
-                && fontMetrics.TryGetGlyphId(composed, out ushort composedId))
+                && buffer.TryGetGlyphId(composed, out ushort composedId))
             {
                 // The joined form takes the starter's place and carries the text of
                 // both. Only the mark goes: any marks standing between the two

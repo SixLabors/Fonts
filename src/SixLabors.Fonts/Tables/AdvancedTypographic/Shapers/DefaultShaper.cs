@@ -264,7 +264,7 @@ internal class DefaultShaper : BaseShaper
                 continue;
             }
 
-            bool leftToRight = buffer[i].Direction != TextDirection.RightToLeft;
+            bool leftToRight = buffer.ShapingDirection != TextDirection.RightToLeft;
             uint preMask = leftToRight ? numrMask | fracMask : fracMask | dnomMask;
             uint postMask = leftToRight ? fracMask | dnomMask : numrMask | fracMask;
 

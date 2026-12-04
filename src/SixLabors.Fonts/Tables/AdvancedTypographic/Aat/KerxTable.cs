@@ -235,7 +235,7 @@ internal sealed class KerxTable : Table
     {
         bool runKerned = false;
         bool attached = false;
-        bool backwards = buffer[start].Direction == TextDirection.RightToLeft;
+        bool backwards = buffer.ShapingDirection == TextDirection.RightToLeft;
         int stateStart = start + AatStateTable.CountDeletionsBefore(buffer, start, liveBoundary: true);
         int stateEnd = end + AatStateTable.CountDeletionsBefore(buffer, end, liveBoundary: true);
         bool bottomToTop = backwards && buffer.TextOptions.LayoutMode.IsVertical();

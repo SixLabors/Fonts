@@ -140,7 +140,7 @@ internal abstract partial class KerxSubTable
 
             // The link points from the mark to its parent in draw order.
             // Horizontal right-to-left runs draw in reverse buffer order.
-            int distance = !this.IsVertical && buffer[current].Direction == TextDirection.RightToLeft ? current - parent : parent - current;
+            int distance = !this.IsVertical && buffer.ShapingDirection == TextDirection.RightToLeft ? current - parent : parent - current;
             if (distance is < short.MinValue or > short.MaxValue)
             {
                 // Keep the signed 16-bit link limit used by HarfBuzz.

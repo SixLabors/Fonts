@@ -114,11 +114,6 @@ internal sealed class KhmerShaper : DefaultShaper
     private static readonly Tag PstsTag = Tag.Parse("psts");
 
     /// <summary>
-    /// The font metrics used to resolve the dotted-circle glyph.
-    /// </summary>
-    private readonly FontMetrics fontMetrics;
-
-    /// <summary>
     /// The combined syllable setup and initial reordering stage action.
     /// </summary>
     private readonly Action<ShapePlan, ShapingBuffer, int, int> setupAndReorderAction;
@@ -138,12 +133,10 @@ internal sealed class KhmerShaper : DefaultShaper
     /// </summary>
     /// <param name="script">The script classification.</param>
     /// <param name="textOptions">The text options.</param>
-    /// <param name="fontMetrics">The font metrics used for glyph lookup.</param>
-    public KhmerShaper(ScriptClass script, TextOptions textOptions, FontMetrics fontMetrics)
+    public KhmerShaper(ScriptClass script, TextOptions textOptions)
         : base(script, MarkZeroingMode.None, textOptions)
     {
         this.FallbackMarkPositioning = false;
-        this.fontMetrics = fontMetrics;
         this.setupAndReorderAction = this.SetupAndReorder;
         this.clearSyllablesAction = ClearSyllables;
         this.NormalizationMode = NormalizationMode.ComposedDiacriticsNoShortCircuit;
@@ -322,7 +315,7 @@ internal sealed class KhmerShaper : DefaultShaper
         int start = index;
         int end = NextSyllable(buffer, start, max);
 
-        if (this.hasBrokenSyllables && this.fontMetrics.TryGetGlyphId(new CodePoint(DottedCircle), out ushort circleId))
+        if (this.hasBrokenSyllables && buffer.TryGetGlyphId(new CodePoint(DottedCircle), out ushort circleId))
         {
             while (start < max)
             {

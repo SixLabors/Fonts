@@ -173,24 +173,14 @@ internal static class BidiReordering
     }
 
     /// <summary>
-    /// Reorders positioned shaping records for one line.
+    /// Reorders the bidi runs of one line from logical order to visual order.
     /// </summary>
-    /// <param name="glyphs">The logically ordered shaping records.</param>
-    /// <param name="bidiRuns">The resolved bidirectional runs covering the source text.</param>
-    /// <param name="bidiMap">The source codepoint to bidirectional-run mapping.</param>
-    public static void Reorder(ShapingBuffer glyphs, BidiRun[] bidiRuns, int[] bidiMap)
-        => Reorder<ShapingGlyphState, ShapingGlyphOperations>(new(glyphs, bidiRuns, bidiMap), 0, glyphs.Count);
-
-    /// <summary>
-    /// Reorders a half-open range of positioned shaping records for one line.
-    /// </summary>
-    /// <param name="glyphs">The logically ordered shaping records.</param>
-    /// <param name="bidiRuns">The resolved bidirectional runs covering the source text.</param>
-    /// <param name="bidiMap">The source codepoint to bidirectional-run mapping.</param>
-    /// <param name="start">The first glyph record in the line.</param>
-    /// <param name="end">The glyph record immediately after the line.</param>
-    public static void Reorder(ShapingBuffer glyphs, BidiRun[] bidiRuns, int[] bidiMap, int start, int end)
-        => Reorder<ShapingGlyphState, ShapingGlyphOperations>(new(glyphs, bidiRuns, bidiMap), start, end);
+    /// <param name="bidiRuns">The resolved bidirectional runs.</param>
+    /// <param name="runOrder">The run indices to reorder, in logical order.</param>
+    /// <param name="start">The first entry of the line in <paramref name="runOrder"/>.</param>
+    /// <param name="end">The entry immediately after the line in <paramref name="runOrder"/>.</param>
+    public static void Reorder(BidiRun[] bidiRuns, int[] runOrder, int start, int end)
+        => Reorder<BidiRunOrderState, BidiRunOrderOperations>(new(bidiRuns, runOrder), start, end);
 
     /// <summary>
     /// Applies rule L2 of the Unicode Bidirectional Algorithm to one line.
@@ -272,28 +262,20 @@ internal static class BidiReordering
     }
 
     /// <summary>
-    /// Holds a shaping buffer together with the source mapping needed to recover
-    /// each glyph's resolved embedding level.
+    /// Holds the bidi runs of the text together with the run order to change.
     /// </summary>
-    private readonly struct ShapingGlyphState
+    private readonly struct BidiRunOrderState
     {
         /// <summary>
-        /// Initializes a new instance of the <see cref="ShapingGlyphState"/> struct.
+        /// Initializes a new instance of the <see cref="BidiRunOrderState"/> struct.
         /// </summary>
-        /// <param name="glyphs">The positioned shaping records.</param>
         /// <param name="bidiRuns">The resolved bidirectional runs.</param>
-        /// <param name="bidiMap">The source codepoint to bidirectional-run mapping.</param>
-        public ShapingGlyphState(ShapingBuffer glyphs, BidiRun[] bidiRuns, int[] bidiMap)
+        /// <param name="runOrder">The run indices to reorder.</param>
+        public BidiRunOrderState(BidiRun[] bidiRuns, int[] runOrder)
         {
-            this.Glyphs = glyphs;
             this.BidiRuns = bidiRuns;
-            this.BidiMap = bidiMap;
+            this.RunOrder = runOrder;
         }
-
-        /// <summary>
-        /// Gets the positioned shaping records.
-        /// </summary>
-        public ShapingBuffer Glyphs { get; }
 
         /// <summary>
         /// Gets the resolved bidirectional runs.
@@ -301,24 +283,20 @@ internal static class BidiReordering
         public BidiRun[] BidiRuns { get; }
 
         /// <summary>
-        /// Gets the source codepoint to bidirectional-run mapping.
+        /// Gets the run indices to reorder.
         /// </summary>
-        public int[] BidiMap { get; }
+        public int[] RunOrder { get; }
     }
 
     /// <summary>
-    /// Adapts positioned shaping records to the shared reordering loop.
+    /// Adapts a run order to the shared reordering loop. One entry is one bidi run.
     /// </summary>
-    private readonly struct ShapingGlyphOperations : IBidiReorderingOperations<ShapingGlyphState>
+    private readonly struct BidiRunOrderOperations : IBidiReorderingOperations<BidiRunOrderState>
     {
         /// <inheritdoc/>
-        public static int GetLevel(ShapingGlyphState state, int index)
-        {
-            int codePointIndex = state.Glyphs[index].CodePointIndex;
-            return state.BidiRuns[state.BidiMap[codePointIndex]].Level;
-        }
+        public static int GetLevel(BidiRunOrderState state, int index) => state.BidiRuns[state.RunOrder[index]].Level;
 
         /// <inheritdoc/>
-        public static void Reverse(ShapingGlyphState state, int start, int end) => state.Glyphs.ReverseRange(start, end);
+        public static void Reverse(BidiRunOrderState state, int start, int end) => Array.Reverse(state.RunOrder, start, end - start);
     }
 }

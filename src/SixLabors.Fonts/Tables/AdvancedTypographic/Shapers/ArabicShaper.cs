@@ -393,11 +393,11 @@ internal sealed class ArabicShaper : DefaultShaper
             return;
         }
 
-        bool rightToLeft = buffer[index].Direction == TextDirection.RightToLeft;
+        bool rightToLeft = buffer.ShapingDirection == TextDirection.RightToLeft;
 
-        // Stretch geometry is computed in displayed order. The library keeps its
-        // shared shaping result in logical order, so reverse only this segment for
-        // the calculation and restore logical order when expansion is complete.
+        // Stretch geometry is computed in displayed order. A right-to-left span
+        // is in the reverse of that order during shaping, so reverse only this segment for
+        // the calculation and restore the shaping order when expansion is complete.
         buffer.ReverseRange(index, segmentEnd);
 
         int addedGlyphs = 0;
@@ -642,7 +642,7 @@ internal sealed class ArabicShaper : DefaultShaper
             return;
         }
 
-        this.fallbackSubstitutions ??= ArabicFallbackSubstitutions.Create(plan.FontMetrics);
+        this.fallbackSubstitutions ??= ArabicFallbackSubstitutions.Create(buffer);
         this.fallbackSubstitutions.Apply(plan, buffer, index, count, InitTag, MediTag, FinaTag, IsolTag, RligTag);
     }
 }

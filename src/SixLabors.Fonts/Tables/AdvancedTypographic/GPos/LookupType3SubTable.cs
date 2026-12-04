@@ -175,7 +175,7 @@ internal static class LookupType3SubTable
             if (!isVerticalLayout)
             {
                 // Horizontal
-                if (current.Direction == TextDirection.LeftToRight)
+                if (buffer.ShapingDirection == TextDirection.LeftToRight)
                 {
                     previousPosition.Bounds.Width = (int)MathF.Round(exitXY.XCoordinate, MidpointRounding.AwayFromZero) + previousPosition.Bounds.X;
 

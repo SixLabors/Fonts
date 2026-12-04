@@ -190,9 +190,7 @@ internal static class FallbackMarkPositioner
         // In this order the pen advances past the base before it
         // reaches the mark, even when the run reads right to left.
         int index = buffer.SpanStart;
-        bool preserveGraphemeOrder = buffer.HorizontalScriptDirection == ScriptHorizontalDirection.LeftToRight;
-        TextDirection direction = preserveGraphemeOrder ? TextDirection.LeftToRight : buffer[index].Direction;
-        PositionSegment(buffer, index, buffer.SpanEnd - index, fontMetrics.UnitsPerEm, direction);
+        PositionSegment(buffer, index, buffer.SpanEnd - index, fontMetrics.UnitsPerEm, buffer.ShapingDirection);
     }
 
     /// <summary>
@@ -378,7 +376,7 @@ internal static class FallbackMarkPositioner
         {
             case DoubleBelow:
             case DoubleAbove:
-                if (buffer[index].Direction == TextDirection.LeftToRight)
+                if (buffer.ShapingDirection == TextDirection.LeftToRight)
                 {
                     position.Bounds.X += baseExtents.XBearing + baseExtents.Width - (markExtents.Width / 2) - markExtents.XBearing;
                     break;

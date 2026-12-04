@@ -83,13 +83,13 @@ internal sealed class ArabicFallbackSubstitutions
     /// <summary>
     /// Creates the fallback substitutions supported by the given font.
     /// </summary>
-    /// <param name="fontMetrics">The font metrics used to resolve characters to glyph identifiers.</param>
+    /// <param name="buffer">The shaping buffer, which resolves characters to glyph identifiers in the font of the span.</param>
     /// <returns>The resolved fallback substitutions.</returns>
-    public static ArabicFallbackSubstitutions Create(FontMetrics fontMetrics)
+    public static ArabicFallbackSubstitutions Create(ShapingBuffer buffer)
         => new(
-            ResolveLigatures(fontMetrics, ArabicFallbackData.ThreeCharacterLigatures, true),
-            ResolveLigatures(fontMetrics, ArabicFallbackData.TwoCharacterLigatures, false),
-            ResolveLigatures(fontMetrics, ArabicFallbackData.MarkLigatures, false));
+            ResolveLigatures(buffer, ArabicFallbackData.ThreeCharacterLigatures, true),
+            ResolveLigatures(buffer, ArabicFallbackData.TwoCharacterLigatures, false),
+            ResolveLigatures(buffer, ArabicFallbackData.MarkLigatures, false));
 
     /// <summary>
     /// Applies the joining forms and required ligatures to a shaping segment.
@@ -115,10 +115,10 @@ internal sealed class ArabicFallbackSubstitutions
         Tag requiredLigaturesTag)
     {
         FontMetrics fontMetrics = plan.FontMetrics;
-        ApplyPresentationForms(fontMetrics, plan.Features.GetMask(initialTag), buffer, index, count, initialTag, InitialFormIndex);
-        ApplyPresentationForms(fontMetrics, plan.Features.GetMask(medialTag), buffer, index, count, medialTag, MedialFormIndex);
-        ApplyPresentationForms(fontMetrics, plan.Features.GetMask(finalTag), buffer, index, count, finalTag, FinalFormIndex);
-        ApplyPresentationForms(fontMetrics, plan.Features.GetMask(isolatedTag), buffer, index, count, isolatedTag, IsolatedFormIndex);
+        ApplyPresentationForms(plan.Features.GetMask(initialTag), buffer, index, count, initialTag, InitialFormIndex);
+        ApplyPresentationForms(plan.Features.GetMask(medialTag), buffer, index, count, medialTag, MedialFormIndex);
+        ApplyPresentationForms(plan.Features.GetMask(finalTag), buffer, index, count, finalTag, FinalFormIndex);
+        ApplyPresentationForms(plan.Features.GetMask(isolatedTag), buffer, index, count, isolatedTag, IsolatedFormIndex);
 
         uint requiredLigaturesMask = plan.Features.GetMask(requiredLigaturesTag);
         buffer.SetLookupMatchState(requiredLigaturesMask, true, false, false, false);
@@ -149,7 +149,6 @@ internal sealed class ArabicFallbackSubstitutions
     /// <summary>
     /// Applies one presentation-form column to records carrying the corresponding feature mask.
     /// </summary>
-    /// <param name="fontMetrics">The font metrics.</param>
     /// <param name="featureMask">The joining-form feature mask.</param>
     /// <param name="buffer">The shaping buffer.</param>
     /// <param name="index">The zero-based index of the first record.</param>
@@ -157,7 +156,6 @@ internal sealed class ArabicFallbackSubstitutions
     /// <param name="feature">The joining-form feature tag.</param>
     /// <param name="formIndex">The presentation-form column.</param>
     private static void ApplyPresentationForms(
-        FontMetrics fontMetrics,
         uint featureMask,
         ShapingBuffer buffer,
         int index,
@@ -170,7 +168,7 @@ internal sealed class ArabicFallbackSubstitutions
         {
             ref GlyphShapingData data = ref buffer[i];
             if ((data.FeatureMask & featureMask) == 0
-                || !fontMetrics.TryGetGlyphId(data.CodePoint, out ushort baseGlyphId)
+                || !buffer.TryGetGlyphId(data.CodePoint, out ushort baseGlyphId)
                 || data.GlyphId != baseGlyphId)
             {
                 continue;
@@ -178,7 +176,7 @@ internal sealed class ArabicFallbackSubstitutions
 
             ushort presentationForm = ArabicFallbackData.GetPresentationForm(data.CodePoint.Value, formIndex);
             if (presentationForm != 0
-                && fontMetrics.TryGetGlyphId(new CodePoint(presentationForm), out ushort presentationGlyphId)
+                && buffer.TryGetGlyphId(new CodePoint(presentationForm), out ushort presentationGlyphId)
                 && presentationGlyphId != baseGlyphId)
             {
                 buffer.Replace(i, presentationGlyphId, feature);
@@ -189,11 +187,11 @@ internal sealed class ArabicFallbackSubstitutions
     /// <summary>
     /// Resolves one packed required-ligature table against the font's character map.
     /// </summary>
-    /// <param name="fontMetrics">The font metrics.</param>
+    /// <param name="buffer">The shaping buffer.</param>
     /// <param name="data">The packed character entries.</param>
     /// <param name="hasThirdCharacter">Whether each entry contains a third input character.</param>
     /// <returns>The entries whose input and result characters all have glyphs.</returns>
-    private static FallbackLigature[] ResolveLigatures(FontMetrics fontMetrics, ReadOnlySpan<byte> data, bool hasThirdCharacter)
+    private static FallbackLigature[] ResolveLigatures(ShapingBuffer buffer, ReadOnlySpan<byte> data, bool hasThirdCharacter)
     {
         int entrySize = hasThirdCharacter ? ArabicFallbackData.ThreeCharacterLigatureEntrySize : ArabicFallbackData.TwoCharacterLigatureEntrySize;
         int resultOffset = hasThirdCharacter ? ThreeCharacterResultOffset : TwoCharacterResultOffset;
@@ -209,10 +207,10 @@ internal sealed class ArabicFallbackSubstitutions
             ushort resultCharacter = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(offset + resultOffset, sizeof(ushort)));
             ushort thirdGlyph = 0;
 
-            if (!fontMetrics.TryGetGlyphId(new CodePoint(firstCharacter), out ushort firstGlyph)
-                || !fontMetrics.TryGetGlyphId(new CodePoint(secondCharacter), out ushort secondGlyph)
-                || (hasThirdCharacter && !fontMetrics.TryGetGlyphId(new CodePoint(thirdCharacter), out thirdGlyph))
-                || !fontMetrics.TryGetGlyphId(new CodePoint(resultCharacter), out ushort resultGlyph))
+            if (!buffer.TryGetGlyphId(new CodePoint(firstCharacter), out ushort firstGlyph)
+                || !buffer.TryGetGlyphId(new CodePoint(secondCharacter), out ushort secondGlyph)
+                || (hasThirdCharacter && !buffer.TryGetGlyphId(new CodePoint(thirdCharacter), out thirdGlyph))
+                || !buffer.TryGetGlyphId(new CodePoint(resultCharacter), out ushort resultGlyph))
             {
                 continue;
             }
