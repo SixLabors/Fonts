@@ -104,11 +104,6 @@ internal class ThaiShaper : DefaultShaper
     ];
 
     /// <summary>
-    /// The font metrics used for glyph lookups and PUA shaping.
-    /// </summary>
-    private readonly FontMetrics fontMetrics;
-
-    /// <summary>
     /// Whether the font has GSUB features for Thai/Lao.
     /// </summary>
     private readonly bool hasGsub;
@@ -206,13 +201,11 @@ internal class ThaiShaper : DefaultShaper
     /// </summary>
     /// <param name="script">The script classification.</param>
     /// <param name="textOptions">The text options.</param>
-    /// <param name="fontMetrics">The font metrics for glyph lookups.</param>
     /// <param name="hasGsub">Whether the font has GSUB features for Thai/Lao.</param>
-    public ThaiShaper(ScriptClass script, TextOptions textOptions, FontMetrics fontMetrics, bool hasGsub)
+    public ThaiShaper(ScriptClass script, TextOptions textOptions, bool hasGsub)
         : base(script, MarkZeroingMode.PostGpos, textOptions)
     {
         this.FallbackMarkPositioning = false;
-        this.fontMetrics = fontMetrics;
         this.hasGsub = hasGsub;
     }
 
@@ -222,13 +215,13 @@ internal class ThaiShaper : DefaultShaper
         // SARA AM is always decomposed into NIKHAHIT + SARA AA and reordered,
         // which a font carrying Thai or Lao features needs just as much as one
         // that carries none.
-        count = PreprocessSaraAm(buffer, this.fontMetrics, index, count);
+        count = PreprocessSaraAm(buffer, index, count);
 
         // The private-use fallback positions marks for a Thai font that offers no
         // features to position them with. Lao has no such fallback.
         if (this.ScriptClass == ScriptClass.Thai && !this.hasGsub)
         {
-            DoThaiPuaShaping(buffer, this.fontMetrics, index, count);
+            DoThaiPuaShaping(buffer, index, count);
         }
     }
 
@@ -241,11 +234,10 @@ internal class ThaiShaper : DefaultShaper
     /// <see href="https://linux.thai.net/~thep/th-otf/shaping.html"/>
     /// </summary>
     /// <param name="buffer">The glyph substitution buffer.</param>
-    /// <param name="fontMetrics">The font metrics for glyph lookups.</param>
     /// <param name="index">The zero-based start index.</param>
     /// <param name="count">The number of elements to process.</param>
     /// <returns>The updated count after decomposition.</returns>
-    private static int PreprocessSaraAm(ShapingBuffer buffer, FontMetrics fontMetrics, int index, int count)
+    private static int PreprocessSaraAm(ShapingBuffer buffer, int index, int count)
     {
         // Characters of significance:
         //
@@ -272,8 +264,8 @@ internal class ThaiShaper : DefaultShaper
             int nikhahitCodepoint = NikhahitFromSaraAm(codepoint);
             int saraAACodepoint = SaraAAFromSaraAm(codepoint);
 
-            if (!fontMetrics.TryGetGlyphId(new CodePoint(nikhahitCodepoint), out ushort nikhahitId) ||
-                !fontMetrics.TryGetGlyphId(new CodePoint(saraAACodepoint), out ushort saraAAId))
+            if (!buffer.TryGetGlyphId(new CodePoint(nikhahitCodepoint), out ushort nikhahitId) ||
+                !buffer.TryGetGlyphId(new CodePoint(saraAACodepoint), out ushort saraAAId))
             {
                 continue;
             }
@@ -312,10 +304,9 @@ internal class ThaiShaper : DefaultShaper
     /// Only used for Thai fonts that lack GSUB features.
     /// </summary>
     /// <param name="buffer">The glyph substitution buffer.</param>
-    /// <param name="fontMetrics">The font metrics for glyph lookups.</param>
     /// <param name="index">The zero-based start index.</param>
     /// <param name="count">The number of elements to process.</param>
-    private static void DoThaiPuaShaping(ShapingBuffer buffer, FontMetrics fontMetrics, int index, int count)
+    private static void DoThaiPuaShaping(ShapingBuffer buffer, int index, int count)
     {
         int aboveState = AboveStartState[(int)ConsonantType.NotConsonant];
         int belowState = BelowStartState[(int)ConsonantType.NotConsonant];
@@ -347,8 +338,8 @@ internal class ThaiShaper : DefaultShaper
             if (action == PuaAction.RD)
             {
                 int baseCp = buffer[baseIndex].CodePoint.Value;
-                int puaCp = ThaiPuaShape(baseCp, action, fontMetrics);
-                if (puaCp != baseCp && fontMetrics.TryGetGlyphId(new CodePoint(puaCp), out ushort puaId))
+                int puaCp = ThaiPuaShape(baseCp, action, buffer);
+                if (puaCp != baseCp && buffer.TryGetGlyphId(new CodePoint(puaCp), out ushort puaId))
                 {
                     buffer[baseIndex].CodePoint = new CodePoint(puaCp);
                     buffer.SetGlyphId(baseIndex, puaId);
@@ -356,8 +347,8 @@ internal class ThaiShaper : DefaultShaper
             }
             else if (action != PuaAction.NOP)
             {
-                int puaCp = ThaiPuaShape(codepoint, action, fontMetrics);
-                if (puaCp != codepoint && fontMetrics.TryGetGlyphId(new CodePoint(puaCp), out ushort puaId))
+                int puaCp = ThaiPuaShape(codepoint, action, buffer);
+                if (puaCp != codepoint && buffer.TryGetGlyphId(new CodePoint(puaCp), out ushort puaId))
                 {
                     buffer[i].CodePoint = new CodePoint(puaCp);
                     buffer.SetGlyphId(i, puaId);
@@ -372,9 +363,9 @@ internal class ThaiShaper : DefaultShaper
     /// </summary>
     /// <param name="codepoint">The original Thai codepoint value.</param>
     /// <param name="action">The PUA action to apply.</param>
-    /// <param name="fontMetrics">The font metrics for glyph lookups.</param>
+    /// <param name="buffer">The glyph shaping buffer, which resolves glyphs in the font of the span.</param>
     /// <returns>The PUA codepoint if found in the font; otherwise, the original codepoint.</returns>
-    private static int ThaiPuaShape(int codepoint, PuaAction action, FontMetrics fontMetrics)
+    private static int ThaiPuaShape(int codepoint, PuaAction action, ShapingBuffer buffer)
     {
         ReadOnlySpan<PuaMapping> mappings = action switch
         {
@@ -390,13 +381,13 @@ internal class ThaiShaper : DefaultShaper
             if (mappings[i].Original == codepoint)
             {
                 // Try Windows PUA first.
-                if (fontMetrics.TryGetGlyphId(new CodePoint(mappings[i].WinPua), out _))
+                if (buffer.TryGetGlyphId(new CodePoint(mappings[i].WinPua), out _))
                 {
                     return mappings[i].WinPua;
                 }
 
                 // Try Mac PUA.
-                if (fontMetrics.TryGetGlyphId(new CodePoint(mappings[i].MacPua), out _))
+                if (buffer.TryGetGlyphId(new CodePoint(mappings[i].MacPua), out _))
                 {
                     return mappings[i].MacPua;
                 }

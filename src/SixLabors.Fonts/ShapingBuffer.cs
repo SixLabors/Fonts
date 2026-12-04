@@ -41,6 +41,12 @@ internal sealed class ShapingBuffer
     private ArrayBuilder<(int End, ScriptItemizer.ShapingRun Run)> inputRuns = new(4);
 
     /// <summary>
+    /// The exclusive glyph end of each shaped span, in buffer order. The spans
+    /// cover the buffer without gaps and none is empty.
+    /// </summary>
+    private ArrayBuilder<int> shapedSpanEnds = new(4);
+
+    /// <summary>
     /// The metrics by live glyph index. This array aligns with <see cref="data"/>
     /// after the substitution pass packs the glyph array.
     /// </summary>
@@ -217,6 +223,12 @@ internal sealed class ShapingBuffer
     /// placeholders carry a bidi run of their own, and only the copy-out reads it.
     /// </summary>
     private readonly List<(int CodePointIndex, BidiRun Run)> placeholderBidiRuns = [];
+
+    /// <summary>
+    /// The fonts of the glyphs. The font of each text run comes first, at the index of
+    /// that text run. The fallback fonts follow, in priority order.
+    /// </summary>
+    private readonly List<Font> fonts = new(4);
 
     /// <summary>
     /// Shape plans reused across segments and passes, keyed by script, script tag,
@@ -467,10 +479,21 @@ internal sealed class ShapingBuffer
     public IReadOnlyList<TextRun> TextRuns { get; private set; } = Array.Empty<TextRun>();
 
     /// <summary>
+    /// Gets the number of fonts: one for each text run, then the fallback fonts.
+    /// </summary>
+    public int FontCount => this.fonts.Count;
+
+    /// <summary>
     /// Gets the resolved runs and their exclusive input glyph ends.
     /// Consumed selectors and placeholders do not contribute to these counts.
     /// </summary>
     public ReadOnlySpan<(int End, ScriptItemizer.ShapingRun Run)> InputRuns => this.inputRuns.AsSlice().Span;
+
+    /// <summary>
+    /// Gets the exclusive glyph end of each shaped span, in buffer order. After
+    /// shaping, the glyphs of each span are in visual order.
+    /// </summary>
+    public ReadOnlySpan<int> ShapedSpanEnds => this.shapedSpanEnds.AsSlice().Span;
 
     /// <summary>
     /// Gets the first glyph in the current shaping span.
@@ -502,10 +525,20 @@ internal sealed class ShapingBuffer
         : this.remainingPositioningOperations;
 
     /// <summary>
-    /// Gets or sets the script's native direction for an explicitly right-to-left
-    /// horizontal run. The value is <see langword="null"/> until the script is resolved.
+    /// Gets or sets the direction in which the lookups read the active span.
     /// </summary>
-    public ScriptHorizontalDirection? HorizontalScriptDirection { get; set; }
+    /// <remarks>
+    /// This is the direction of the shaping order. It is the opposite of
+    /// <see cref="GlyphShapingData.Direction"/> when the resolved direction of the
+    /// span is not the horizontal direction of its script.
+    /// </remarks>
+    public TextDirection ShapingDirection { get; set; }
+
+    /// <summary>
+    /// Gets or sets the font metrics of the span that the buffer shapes.
+    /// The shaping pipeline sets the value before it shapes each span.
+    /// </summary>
+    public FontMetrics? SpanFontMetrics { get; set; }
 
     /// <summary>
     /// Gets the deletion events recorded by the buffer.
@@ -537,6 +570,13 @@ internal sealed class ShapingBuffer
     /// <param name="end">The index after the run in the mapped input.</param>
     /// <param name="run">The shaping settings for the run.</param>
     public void AddInputRun(int end, ScriptItemizer.ShapingRun run) => this.inputRuns.Add((end, run));
+
+    /// <summary>
+    /// Records the end of a shaped span. Call this method in buffer order, when the
+    /// span is in visual order, and only for a span that has glyphs.
+    /// </summary>
+    /// <param name="end">The index after the last glyph of the span.</param>
+    public void AddShapedSpanEnd(int end) => this.shapedSpanEnds.Add(end);
 
     /// <summary>
     /// Sets the limits and reserves space for the mapped glyphs.
@@ -621,7 +661,46 @@ internal sealed class ShapingBuffer
     /// Each glyph stores an index into this list.
     /// </summary>
     /// <param name="textRuns">The resolved text runs covering the input.</param>
-    public void SetTextRuns(IReadOnlyList<TextRun> textRuns) => this.TextRuns = textRuns;
+    public void SetTextRuns(IReadOnlyList<TextRun> textRuns)
+    {
+        this.TextRuns = textRuns;
+
+        // Put the font of each text run at the index of that run.
+        // A glyph that has no fallback font then uses its text run index as its font index.
+        this.fonts.Clear();
+        for (int i = 0; i < textRuns.Count; i++)
+        {
+            this.fonts.Add(textRuns[i].ResolvedFont);
+        }
+    }
+
+    /// <summary>
+    /// Gets the font at an index. See <see cref="GlyphShapingData.FontIndex"/>.
+    /// </summary>
+    /// <param name="index">The font index of a glyph.</param>
+    /// <returns>The font.</returns>
+    public Font GetFont(int index) => this.fonts[index];
+
+    /// <summary>
+    /// Adds a fallback font at the end of the font list, unless a fallback font of the same family is there.
+    /// </summary>
+    /// <param name="family">The font family of the fallback font.</param>
+    /// <returns>Whether the method added a font.</returns>
+    public bool TryAddFallbackFont(FontFamily family)
+    {
+        List<Font> fonts = this.fonts;
+        for (int i = this.TextRuns.Count; i < fonts.Count; i++)
+        {
+            if (fonts[i].Family == family)
+            {
+                return false;
+            }
+        }
+
+        Font font = this.TextOptions.Font;
+        fonts.Add(new Font(family, font.Size, font.RequestedStyle));
+        return true;
+    }
 
     /// <summary>
     /// Changes the phase of the shared glyph buffer.
@@ -690,7 +769,7 @@ internal sealed class ShapingBuffer
         this.DirectConsume = false;
         this.ReadIndex = 0;
         this.LigatureId = 1;
-        this.HorizontalScriptDirection = null;
+        this.ShapingDirection = TextDirection.LeftToRight;
         this.randomState = 1;
         this.EnabledFeatureMaskUnion = ShapePlanFeatures.GlobalFeatureMask;
         this.glyphDigest = default;
@@ -702,6 +781,7 @@ internal sealed class ShapingBuffer
         this.placeholderBidiRuns.Clear();
         this.inputRuns.AsSlice().Span.Clear();
         this.inputRuns.Clear();
+        this.shapedSpanEnds.Clear();
         this.deletedGlyphs?.Clear();
 
         // Cached plans and language tags captured option values when built, so what
@@ -1141,37 +1221,37 @@ internal sealed class ShapingBuffer
     }
 
     /// <summary>
-    /// Reverses the grapheme order in the specified range while preserving the
-    /// shaped glyph order within each grapheme.
+    /// Reorders the active span from logical order to shaping order.
     /// </summary>
-    /// <param name="startIndex">The zero-based index at which to start reversing (inclusive).</param>
-    /// <param name="endIndex">The zero-based index at which to stop reversing (exclusive).</param>
-    public void ReverseGraphemeRange(int startIndex, int endIndex)
+    /// <remarks>
+    /// Call this method before substitution when <see cref="ShapingDirection"/> is not
+    /// the resolved direction of the span. The method reverses the grapheme order and
+    /// keeps the glyph order inside each grapheme, as <c>hb_ensure_native_direction</c>
+    /// does in HarfBuzz. <see cref="ShapingToVisualOrder"/> is the second step.
+    /// </remarks>
+    public void LogicalToShapingOrder() => this.ReverseSpanGraphemes();
+
+    /// <summary>
+    /// Reorders the active span from shaping order to visual order.
+    /// </summary>
+    /// <remarks>
+    /// Call this method after positioning when <see cref="ShapingDirection"/> is
+    /// right-to-left. The method reverses every glyph record of a horizontal span, as
+    /// <c>hb_buffer_reverse</c> does at the end of a HarfBuzz shape call.
+    /// <see cref="LogicalToShapingOrder"/> is the first step.
+    /// </remarks>
+    public void ShapingToVisualOrder()
     {
-        int start = Math.Max(0, Math.Min(startIndex, this.Count));
-        int end = Math.Max(0, Math.Min(endIndex, this.Count));
-        if (end < start + 2)
+        if (this.TextOptions.LayoutMode.IsVertical())
         {
+            // HarfBuzz reverses the graphemes of a bottom-to-top span before
+            // shaping. The lookups of this shaper read such a span in input order,
+            // so the same reversal is done here.
+            this.ReverseSpanGraphemes();
             return;
         }
 
-        // Reversing all records puts the graphemes in the required order but also
-        // reverses every multi-glyph grapheme. Reverse each contiguous grapheme
-        // again to restore the glyph stream produced for that grapheme.
-        this.ReverseRange(start, end);
-        int graphemeStart = start;
-        while (graphemeStart < end)
-        {
-            int graphemeIndex = this.data[graphemeStart].GraphemeIndex;
-            int graphemeEnd = graphemeStart + 1;
-            while (graphemeEnd < end && this.data[graphemeEnd].GraphemeIndex == graphemeIndex)
-            {
-                graphemeEnd++;
-            }
-
-            this.ReverseRange(graphemeStart, graphemeEnd);
-            graphemeStart = graphemeEnd;
-        }
+        this.ReverseRange(this.SpanStart, this.SpanEnd);
     }
 
     /// <summary>
@@ -1597,6 +1677,15 @@ internal sealed class ShapingBuffer
     }
 
     /// <summary>
+    /// Resolves a glyph id in the font of the current span through the glyph id cache.
+    /// </summary>
+    /// <param name="codePoint">The codepoint to look up.</param>
+    /// <param name="glyphId">When this method returns, contains the glyph id if found.</param>
+    /// <returns><see langword="true"/> if a glyph was found.</returns>
+    public bool TryGetGlyphId(CodePoint codePoint, out ushort glyphId)
+        => this.TryGetGlyphId(this.SpanFontMetrics!, codePoint, null, out glyphId, out _);
+
+    /// <summary>
     /// Looks up a table-derived shaping class through a direct-mapped cache in front
     /// of the font's class definition tables, whose walks bisect range records per
     /// query. A hit is one load and one masked compare. No synchronization is needed:
@@ -1702,6 +1791,318 @@ internal sealed class ShapingBuffer
     }
 
     /// <summary>
+    /// Adds dx and dy to the positioned advance of the glyph at the given index and id.
+    /// Advances accumulate in the position entry's shaping bounds so the shared
+    /// metrics instance is never mutated.
+    /// </summary>
+    /// <param name="fontMetrics">The font face with metrics.</param>
+    /// <param name="index">The zero-based index of the record.</param>
+    /// <param name="glyphId">The id of the glyph to offset.</param>
+    /// <param name="dx">The delta x-advance.</param>
+    /// <param name="dy">The delta y-advance.</param>
+    public void Advance(FontMetrics fontMetrics, int index, ushort glyphId, short dx, short dy)
+        => AdvancedTypographicUtils.ApplyAdvance(fontMetrics, this, index, glyphId, dx, dy);
+
+    /// <summary>
+    /// Deletes every record matching the filter in one forward compaction pass,
+    /// keeping the parallel streams aligned. A deleted record's codepoint coverage
+    /// folds into the preceding kept record, or into the next kept record when
+    /// nothing precedes it, so the codepoint-to-glyph projection stays total.
+    /// Call this method after shaping. It updates <see cref="ShapedSpanEnds"/>.
+    /// </summary>
+    /// <param name="filter">The predicate selecting records to delete.</param>
+    public void DeleteGlyphsInPlace(Func<GlyphShapingData, bool> filter)
+    {
+        bool positioning = this.Role == ShapingBufferRole.Positioning;
+        int kept = 0;
+        int pendingCodePointIndex = -1;
+        int pendingStringIndex = -1;
+        int pendingGraphemeIndex = -1;
+        int pendingCodePointCount = 0;
+        Span<int> spanEnds = this.shapedSpanEnds.AsSlice().Span;
+        int spanIndex = 0;
+        for (int i = 0; i < this.Count; i++)
+        {
+            if (spanEnds[spanIndex] == i)
+            {
+                // The glyphs of this span are all visited. Its end is now the
+                // number of kept records.
+                spanEnds[spanIndex++] = kept;
+            }
+
+            if (filter(this.data[i]))
+            {
+                ref GlyphShapingData deleted = ref this.data[i];
+                this.DeletedGlyphs.Add((i, AdvancedTypographicUtils.NoDeletionOwner, deleted));
+
+                if (kept > 0)
+                {
+                    int previousCodePointIndex = this.data[kept - 1].CodePointIndex;
+                    int previousStringIndex = this.data[kept - 1].StringIndex;
+                    if (deleted.CodePointIndex < previousCodePointIndex)
+                    {
+                        // One input codepoint can produce several adjacent glyphs.
+                        // Update every glyph carrying the old index so none of the
+                        // surviving output disagrees about the combined input.
+                        for (int j = kept - 1; j >= 0 && this.data[j].CodePointIndex == previousCodePointIndex; j--)
+                        {
+                            this.data[j].CodePointIndex = deleted.CodePointIndex;
+                            this.data[j].GraphemeIndex = Math.Min(this.data[j].GraphemeIndex, deleted.GraphemeIndex);
+                        }
+                    }
+
+                    if (deleted.StringIndex >= 0 && deleted.StringIndex < previousStringIndex)
+                    {
+                        // The char index travels with glyph records. Update every
+                        // glyph representing the preceding input before compaction
+                        // removes the record that supplied the earlier index.
+                        for (int j = kept - 1; j >= 0 && this.data[j].StringIndex == previousStringIndex; j--)
+                        {
+                            this.data[j].StringIndex = deleted.StringIndex;
+                        }
+                    }
+
+                    this.data[kept - 1].CodePointCount += deleted.CodePointCount;
+                }
+                else
+                {
+                    // No kept record precedes this one. The next kept record
+                    // receives the deleted input.
+                    pendingCodePointIndex = pendingCodePointIndex < 0
+                        ? deleted.CodePointIndex
+                        : Math.Min(pendingCodePointIndex, deleted.CodePointIndex);
+                    pendingStringIndex = pendingStringIndex < 0
+                        ? deleted.StringIndex
+                        : Math.Min(pendingStringIndex, deleted.StringIndex);
+                    pendingGraphemeIndex = pendingGraphemeIndex < 0
+                        ? deleted.GraphemeIndex
+                        : Math.Min(pendingGraphemeIndex, deleted.GraphemeIndex);
+                    pendingCodePointCount += deleted.CodePointCount;
+                }
+
+                continue;
+            }
+
+            if (pendingCodePointCount > 0)
+            {
+                int nextCodePointIndex = this.data[i].CodePointIndex;
+                int nextStringIndex = this.data[i].StringIndex;
+                int nextGraphemeIndex = this.data[i].GraphemeIndex;
+
+                // The following input can already be represented by several glyphs.
+                // Update every sibling before compaction so deleting a leading
+                // record cannot leave part of that input with the later indices.
+                for (int j = i; j < this.Count && this.data[j].CodePointIndex == nextCodePointIndex; j++)
+                {
+                    this.data[j].CodePointIndex = Math.Min(this.data[j].CodePointIndex, pendingCodePointIndex);
+                }
+
+                if (pendingStringIndex >= 0)
+                {
+                    for (int j = i; j < this.Count && this.data[j].StringIndex == nextStringIndex; j++)
+                    {
+                        this.data[j].StringIndex = Math.Min(this.data[j].StringIndex, pendingStringIndex);
+                    }
+                }
+
+                for (int j = i; j < this.Count && this.data[j].GraphemeIndex == nextGraphemeIndex; j++)
+                {
+                    this.data[j].GraphemeIndex = Math.Min(this.data[j].GraphemeIndex, pendingGraphemeIndex);
+                }
+
+                this.data[i].CodePointCount += pendingCodePointCount;
+                pendingCodePointCount = 0;
+            }
+
+            if (kept != i)
+            {
+                this.data[kept] = this.data[i];
+                if (positioning)
+                {
+                    this.metrics[kept] = this.metrics[i];
+                    this.positions[kept] = this.positions[i];
+                }
+            }
+
+            kept++;
+        }
+
+        if (pendingCodePointCount > 0 && kept > 0)
+        {
+            int lastCodePointIndex = this.data[kept - 1].CodePointIndex;
+            int lastStringIndex = this.data[kept - 1].StringIndex;
+            for (int i = kept - 1; i >= 0 && this.data[i].CodePointIndex == lastCodePointIndex; i--)
+            {
+                this.data[i].CodePointIndex = Math.Min(this.data[i].CodePointIndex, pendingCodePointIndex);
+                this.data[i].GraphemeIndex = Math.Min(this.data[i].GraphemeIndex, pendingGraphemeIndex);
+            }
+
+            if (pendingStringIndex >= 0)
+            {
+                for (int i = kept - 1; i >= 0 && this.data[i].StringIndex == lastStringIndex; i--)
+                {
+                    this.data[i].StringIndex = Math.Min(this.data[i].StringIndex, pendingStringIndex);
+                }
+            }
+
+            this.data[kept - 1].CodePointCount += pendingCodePointCount;
+        }
+
+        // The last span ends at the last kept record. Then remove each span that
+        // lost all its glyphs, so that no span is empty.
+        spanEnds[spanIndex] = kept;
+        int liveSpans = 0;
+        int previousEnd = 0;
+        for (int i = 0; i < spanEnds.Length; i++)
+        {
+            if (spanEnds[i] > previousEnd)
+            {
+                previousEnd = spanEnds[i];
+                spanEnds[liveSpans++] = previousEnd;
+            }
+        }
+
+        this.shapedSpanEnds.Length = liveSpans;
+        this.Count = kept;
+    }
+
+    /// <summary>
+    /// Starts a substitution pass at the given glyph. Edits during the pass
+    /// can reuse spare slots in the glyph array.
+    /// </summary>
+    /// <param name="startIndex">The first glyph the lookup will read.</param>
+    public void BeginOutputPass(int startIndex)
+    {
+        this.IsPassActive = true;
+        this.ReadIndex = startIndex;
+    }
+
+    /// <summary>
+    /// Packs the array and clears the cursor at the end of a substitution pass.
+    /// </summary>
+    public void EndOutputPass()
+    {
+        // Later stages can use contiguous glyph ranges again. A pass with
+        // no unused slots needs no copy.
+        if (this.gapLength > 0)
+        {
+            this.MoveGap(this.Count);
+            this.gapLength = 0;
+        }
+
+        this.gapIndex = int.MaxValue;
+        this.IsPassActive = false;
+        this.ReadIndex = 0;
+    }
+
+    /// <summary>
+    /// Advances the lookup cursor past one glyph.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void CopyGlyph() => this.ReadIndex++;
+
+    /// <summary>
+    /// Moves the lookup cursor to the given glyph index.
+    /// </summary>
+    /// <param name="index">The glyph index to move to.</param>
+    public void MoveTo(int index) => this.ReadIndex = this.IsPassActive ? Math.Min(index, this.SpanEnd) : index;
+
+    /// <summary>
+    /// Places a dotted circle before the record at the given position. The
+    /// circle copies the following record's run and direction so it travels
+    /// with it, and stands for itself rather than continuing what it precedes.
+    /// </summary>
+    /// <param name="index">The position to insert before.</param>
+    /// <param name="glyphId">The dotted circle's glyph id.</param>
+    public void InsertDottedCircle(int index, ushort glyphId)
+    {
+        this.EnsureCapacity(this.Count + 1);
+        Array.Copy(this.data, index, this.data, index + 1, this.Count - index);
+        this.Count++;
+
+        GlyphShapingData following = this.data[index + 1];
+        this.data[index] = new GlyphShapingData(following, true)
+        {
+            GlyphId = glyphId,
+            CodePoint = new CodePoint(DottedCircleCodePoint),
+            CodePointCount = 1,
+            LigatureComponent = -1,
+        };
+
+        this.glyphDigest.Add(glyphId);
+    }
+
+    /// <summary>
+    /// Gets the contextual-match position slice for the current lookup depth.
+    /// </summary>
+    /// <remarks>
+    /// Contextual subtables are entered from per-glyph lookup loops, so reserving
+    /// the maximum match array on the stack in each call creates avoidable stack
+    /// pressure. Depth partitioning preserves the parent match while a nested
+    /// contextual lookup uses the next slice.
+    /// </remarks>
+    /// <returns>A reusable span large enough for the maximum shaping context.</returns>
+    public Span<int> GetContextMatchPositions()
+    {
+        int stride = AdvancedTypographicUtils.MaxContextLength + 1;
+        int offset = this.nestedApplicationDepth * stride;
+        int required = offset + stride;
+        if (this.contextMatchPositions.Length < required)
+        {
+            Array.Resize(ref this.contextMatchPositions, required);
+        }
+
+        return this.contextMatchPositions.AsSpan(offset, stride);
+    }
+
+    /// <summary>
+    /// Enters a nested lookup application within a contextual match.
+    /// </summary>
+    public void PushNestedApplication() => this.nestedApplicationDepth++;
+
+    /// <summary>
+    /// Leaves a nested lookup application within a contextual match.
+    /// </summary>
+    public void PopNestedApplication() => this.nestedApplicationDepth--;
+
+    /// <summary>
+    /// Resolves the candidate OpenType language system tags for a culture. The
+    /// invariant culture expresses no language preference.
+    /// </summary>
+    /// <param name="culture">The culture to resolve.</param>
+    /// <returns>The candidate tags, most specific first.</returns>
+    private static Tag[] ResolveLanguageTags(CultureInfo culture)
+        => OpenTypeLanguageTagMap.TryGetTags(culture, out Tag[] tags) ? tags : [];
+
+    /// <summary>
+    /// Reverses the grapheme order of the active span and keeps the glyph order
+    /// inside each grapheme. A base glyph thus stays before its marks.
+    /// </summary>
+    private void ReverseSpanGraphemes()
+    {
+        int start = this.SpanStart;
+        int end = this.SpanEnd;
+
+        // Reversing all records puts the graphemes in the required order but also
+        // reverses every multi-glyph grapheme. Reverse each contiguous grapheme
+        // again to restore the glyph order inside that grapheme.
+        this.ReverseRange(start, end);
+        int graphemeStart = start;
+        while (graphemeStart < end)
+        {
+            int graphemeIndex = this.data[graphemeStart].GraphemeIndex;
+            int graphemeEnd = graphemeStart + 1;
+            while (graphemeEnd < end && this.data[graphemeEnd].GraphemeIndex == graphemeIndex)
+            {
+                graphemeEnd++;
+            }
+
+            this.ReverseRange(graphemeStart, graphemeEnd);
+            graphemeStart = graphemeEnd;
+        }
+    }
+
+    /// <summary>
     /// Resolves glyph metrics through a direct-mapped cache in front of the font's own
     /// resolver. The tag packs the same key fields the font's cache hashes, so a hit
     /// replaces a dictionary probe with one load and one compare. No synchronization is
@@ -1752,28 +2153,6 @@ internal sealed class ShapingBuffer
         this.metricsCacheValues[slot] = glyphMetrics;
         return glyphMetrics;
     }
-
-    /// <summary>
-    /// Adds dx and dy to the positioned advance of the glyph at the given index and id.
-    /// Advances accumulate in the position entry's shaping bounds so the shared
-    /// metrics instance is never mutated.
-    /// </summary>
-    /// <param name="fontMetrics">The font face with metrics.</param>
-    /// <param name="index">The zero-based index of the record.</param>
-    /// <param name="glyphId">The id of the glyph to offset.</param>
-    /// <param name="dx">The delta x-advance.</param>
-    /// <param name="dy">The delta y-advance.</param>
-    public void Advance(FontMetrics fontMetrics, int index, ushort glyphId, short dx, short dy)
-        => AdvancedTypographicUtils.ApplyAdvance(fontMetrics, this, index, glyphId, dx, dy);
-
-    /// <summary>
-    /// Resolves the candidate OpenType language system tags for a culture. The
-    /// invariant culture expresses no language preference.
-    /// </summary>
-    /// <param name="culture">The culture to resolve.</param>
-    /// <returns>The candidate tags, most specific first.</returns>
-    private static Tag[] ResolveLanguageTags(CultureInfo culture)
-        => OpenTypeLanguageTagMap.TryGetTags(culture, out Tag[] tags) ? tags : [];
 
     /// <summary>
     /// Appends one record and returns an interior reference to it. The slot may hold a
@@ -1902,174 +2281,6 @@ internal sealed class ShapingBuffer
     }
 
     /// <summary>
-    /// Deletes every record matching the filter in one forward compaction pass,
-    /// keeping the parallel streams aligned. A deleted record's codepoint coverage
-    /// folds into the preceding kept record, or into the next kept record when
-    /// nothing precedes it, so the codepoint-to-glyph projection stays total.
-    /// </summary>
-    /// <param name="filter">The predicate selecting records to delete.</param>
-    public void DeleteGlyphsInPlace(Func<GlyphShapingData, bool> filter)
-    {
-        bool positioning = this.Role == ShapingBufferRole.Positioning;
-        int kept = 0;
-        int pendingCodePointIndex = -1;
-        int pendingStringIndex = -1;
-        int pendingGraphemeIndex = -1;
-        int pendingCodePointCount = 0;
-        for (int i = 0; i < this.Count; i++)
-        {
-            if (filter(this.data[i]))
-            {
-                ref GlyphShapingData deleted = ref this.data[i];
-                this.DeletedGlyphs.Add((i, AdvancedTypographicUtils.NoDeletionOwner, deleted));
-
-                if (kept > 0 && deleted.Direction != TextDirection.RightToLeft)
-                {
-                    int previousCodePointIndex = this.data[kept - 1].CodePointIndex;
-                    int previousStringIndex = this.data[kept - 1].StringIndex;
-                    if (deleted.CodePointIndex < previousCodePointIndex)
-                    {
-                        // One input codepoint can produce several adjacent glyphs.
-                        // Update every glyph carrying the old index so none of the
-                        // surviving output disagrees about the combined input.
-                        for (int j = kept - 1; j >= 0 && this.data[j].CodePointIndex == previousCodePointIndex; j--)
-                        {
-                            this.data[j].CodePointIndex = deleted.CodePointIndex;
-                            this.data[j].GraphemeIndex = Math.Min(this.data[j].GraphemeIndex, deleted.GraphemeIndex);
-                        }
-                    }
-
-                    if (deleted.StringIndex >= 0 && deleted.StringIndex < previousStringIndex)
-                    {
-                        // The char index travels with glyph records. Update every
-                        // glyph representing the preceding input before compaction
-                        // removes the record that supplied the earlier index.
-                        for (int j = kept - 1; j >= 0 && this.data[j].StringIndex == previousStringIndex; j--)
-                        {
-                            this.data[j].StringIndex = deleted.StringIndex;
-                        }
-                    }
-
-                    this.data[kept - 1].CodePointCount += deleted.CodePointCount;
-                }
-                else
-                {
-                    // The buffer remains logical until layout reorders it. For a
-                    // right-to-left run, the next logical glyph is the preceding
-                    // glyph visually and therefore receives the deleted input.
-                    pendingCodePointIndex = pendingCodePointIndex < 0
-                        ? deleted.CodePointIndex
-                        : Math.Min(pendingCodePointIndex, deleted.CodePointIndex);
-                    pendingStringIndex = pendingStringIndex < 0
-                        ? deleted.StringIndex
-                        : Math.Min(pendingStringIndex, deleted.StringIndex);
-                    pendingGraphemeIndex = pendingGraphemeIndex < 0
-                        ? deleted.GraphemeIndex
-                        : Math.Min(pendingGraphemeIndex, deleted.GraphemeIndex);
-                    pendingCodePointCount += deleted.CodePointCount;
-                }
-
-                continue;
-            }
-
-            if (pendingCodePointCount > 0)
-            {
-                int nextCodePointIndex = this.data[i].CodePointIndex;
-                int nextStringIndex = this.data[i].StringIndex;
-                int nextGraphemeIndex = this.data[i].GraphemeIndex;
-
-                // The following input can already be represented by several glyphs.
-                // Update every sibling before compaction so deleting a leading
-                // record cannot leave part of that input with the later indices.
-                for (int j = i; j < this.Count && this.data[j].CodePointIndex == nextCodePointIndex; j++)
-                {
-                    this.data[j].CodePointIndex = Math.Min(this.data[j].CodePointIndex, pendingCodePointIndex);
-                }
-
-                if (pendingStringIndex >= 0)
-                {
-                    for (int j = i; j < this.Count && this.data[j].StringIndex == nextStringIndex; j++)
-                    {
-                        this.data[j].StringIndex = Math.Min(this.data[j].StringIndex, pendingStringIndex);
-                    }
-                }
-
-                for (int j = i; j < this.Count && this.data[j].GraphemeIndex == nextGraphemeIndex; j++)
-                {
-                    this.data[j].GraphemeIndex = Math.Min(this.data[j].GraphemeIndex, pendingGraphemeIndex);
-                }
-
-                this.data[i].CodePointCount += pendingCodePointCount;
-                pendingCodePointCount = 0;
-            }
-
-            if (kept != i)
-            {
-                this.data[kept] = this.data[i];
-                if (positioning)
-                {
-                    this.metrics[kept] = this.metrics[i];
-                    this.positions[kept] = this.positions[i];
-                }
-            }
-
-            kept++;
-        }
-
-        if (pendingCodePointCount > 0 && kept > 0)
-        {
-            int lastCodePointIndex = this.data[kept - 1].CodePointIndex;
-            int lastStringIndex = this.data[kept - 1].StringIndex;
-            for (int i = kept - 1; i >= 0 && this.data[i].CodePointIndex == lastCodePointIndex; i--)
-            {
-                this.data[i].CodePointIndex = Math.Min(this.data[i].CodePointIndex, pendingCodePointIndex);
-                this.data[i].GraphemeIndex = Math.Min(this.data[i].GraphemeIndex, pendingGraphemeIndex);
-            }
-
-            if (pendingStringIndex >= 0)
-            {
-                for (int i = kept - 1; i >= 0 && this.data[i].StringIndex == lastStringIndex; i--)
-                {
-                    this.data[i].StringIndex = Math.Min(this.data[i].StringIndex, pendingStringIndex);
-                }
-            }
-
-            this.data[kept - 1].CodePointCount += pendingCodePointCount;
-        }
-
-        this.Count = kept;
-    }
-
-    /// <summary>
-    /// Starts a substitution pass at the given glyph. Edits during the pass
-    /// can reuse spare slots in the glyph array.
-    /// </summary>
-    /// <param name="startIndex">The first glyph the lookup will read.</param>
-    public void BeginOutputPass(int startIndex)
-    {
-        this.IsPassActive = true;
-        this.ReadIndex = startIndex;
-    }
-
-    /// <summary>
-    /// Packs the array and clears the cursor at the end of a substitution pass.
-    /// </summary>
-    public void EndOutputPass()
-    {
-        // Later stages can use contiguous glyph ranges again. A pass with
-        // no unused slots needs no copy.
-        if (this.gapLength > 0)
-        {
-            this.MoveGap(this.Count);
-            this.gapLength = 0;
-        }
-
-        this.gapIndex = int.MaxValue;
-        this.IsPassActive = false;
-        this.ReadIndex = 0;
-    }
-
-    /// <summary>
     /// Moves the unused slots without changing any live indices.
     /// </summary>
     /// <param name="index">The live index that will follow the unused slots.</param>
@@ -2092,18 +2303,6 @@ internal sealed class ShapingBuffer
 
         this.gapIndex = index;
     }
-
-    /// <summary>
-    /// Advances the lookup cursor past one glyph.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void CopyGlyph() => this.ReadIndex++;
-
-    /// <summary>
-    /// Moves the lookup cursor to the given glyph index.
-    /// </summary>
-    /// <param name="index">The glyph index to move to.</param>
-    public void MoveTo(int index) => this.ReadIndex = this.IsPassActive ? Math.Min(index, this.SpanEnd) : index;
 
     /// <summary>
     /// Ensures space for the requested live count in all three arrays.
@@ -2130,62 +2329,123 @@ internal sealed class ShapingBuffer
     }
 
     /// <summary>
-    /// Places a dotted circle before the record at the given position. The
-    /// circle copies the following record's run and direction so it travels
-    /// with it, and stands for itself rather than continuing what it precedes.
-    /// </summary>
-    /// <param name="index">The position to insert before.</param>
-    /// <param name="glyphId">The dotted circle's glyph id.</param>
-    public void InsertDottedCircle(int index, ushort glyphId)
-    {
-        this.EnsureCapacity(this.Count + 1);
-        Array.Copy(this.data, index, this.data, index + 1, this.Count - index);
-        this.Count++;
-
-        GlyphShapingData following = this.data[index + 1];
-        this.data[index] = new GlyphShapingData(following, true)
-        {
-            GlyphId = glyphId,
-            CodePoint = new CodePoint(DottedCircleCodePoint),
-            CodePointCount = 1,
-            LigatureComponent = -1,
-        };
-
-        this.glyphDigest.Add(glyphId);
-    }
-
-    /// <summary>
-    /// Gets the contextual-match position slice for the current lookup depth.
+    /// Gives the glyph indices of one bidi run in visual order.
     /// </summary>
     /// <remarks>
-    /// Contextual subtables are entered from per-glyph lookup loops, so reserving
-    /// the maximum match array on the stack in each call creates avoidable stack
-    /// pressure. Depth partitioning preserves the parent match while a nested
-    /// contextual lookup uses the next slice.
+    /// Each shaped span is in visual order in the buffer, but the spans are in
+    /// logical order. A left-to-right run is thus read from its first glyph to its
+    /// last glyph. A right-to-left run is read from its last span to its first span,
+    /// and each span from its first glyph to its last glyph.
     /// </remarks>
-    /// <returns>A reusable span large enough for the maximum shaping context.</returns>
-    public Span<int> GetContextMatchPositions()
+    public ref struct VisualOrderEnumerator
     {
-        int stride = AdvancedTypographicUtils.MaxContextLength + 1;
-        int offset = this.nestedApplicationDepth * stride;
-        int required = offset + stride;
-        if (this.contextMatchPositions.Length < required)
+        /// <summary>
+        /// The exclusive glyph end of each shaped span.
+        /// </summary>
+        private readonly ReadOnlySpan<int> spanEnds;
+
+        /// <summary>
+        /// The first glyph of the run.
+        /// </summary>
+        private readonly int runStart;
+
+        /// <summary>
+        /// The index after the last glyph of the run that is not read yet. It is
+        /// equal to <see cref="runStart"/> when no span remains.
+        /// </summary>
+        private int unreadEnd;
+
+        /// <summary>
+        /// The index of the span that has the glyph before <see cref="unreadEnd"/>.
+        /// </summary>
+        private int spanIndex;
+
+        /// <summary>
+        /// The index of the next glyph to give.
+        /// </summary>
+        private int glyphIndex;
+
+        /// <summary>
+        /// The index after the last glyph of the part that is read now.
+        /// </summary>
+        private int glyphEnd;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="VisualOrderEnumerator"/> struct.
+        /// </summary>
+        /// <param name="buffer">The shaped buffer.</param>
+        /// <param name="runStart">The first glyph of the run.</param>
+        /// <param name="runEnd">The index after the last glyph of the run.</param>
+        /// <param name="rightToLeft">Whether the resolved direction of the run is right-to-left.</param>
+        public VisualOrderEnumerator(ShapingBuffer buffer, int runStart, int runEnd, bool rightToLeft)
         {
-            Array.Resize(ref this.contextMatchPositions, required);
+            this.spanEnds = buffer.ShapedSpanEnds;
+            this.runStart = runStart;
+            this.spanIndex = 0;
+
+            if (!rightToLeft || runStart == runEnd)
+            {
+                // Read the full run as one part.
+                this.unreadEnd = runStart;
+                this.glyphIndex = runStart;
+                this.glyphEnd = runEnd;
+                return;
+            }
+
+            // No part is read yet. The span ends are in ascending order, so a binary
+            // search finds the span that has the last glyph of the run.
+            this.unreadEnd = runEnd;
+            this.glyphIndex = runEnd;
+            this.glyphEnd = runEnd;
+
+            int low = 0;
+            int high = this.spanEnds.Length - 1;
+            while (low < high)
+            {
+                int middle = (low + high) >>> 1;
+                if (this.spanEnds[middle] >= runEnd)
+                {
+                    high = middle;
+                }
+                else
+                {
+                    low = middle + 1;
+                }
+            }
+
+            this.spanIndex = low;
         }
 
-        return this.contextMatchPositions.AsSpan(offset, stride);
+        /// <summary>
+        /// Gets the next glyph index in visual order.
+        /// </summary>
+        /// <param name="index">The glyph index in the buffer.</param>
+        /// <returns><see langword="true"/> if the run has a next glyph.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public bool MoveNext(out int index)
+        {
+            if (this.glyphIndex == this.glyphEnd)
+            {
+                if (this.unreadEnd == this.runStart)
+                {
+                    index = 0;
+                    return false;
+                }
+
+                // The next part is the span before the part that was read. A span
+                // starts where the span before it ends. A deletion can move a glyph
+                // across a run boundary, so the part does not start before the run.
+                int spanStart = this.spanIndex == 0 ? 0 : this.spanEnds[this.spanIndex - 1];
+                this.spanIndex--;
+                this.glyphIndex = Math.Max(spanStart, this.runStart);
+                this.glyphEnd = this.unreadEnd;
+                this.unreadEnd = this.glyphIndex;
+            }
+
+            index = this.glyphIndex++;
+            return true;
+        }
     }
-
-    /// <summary>
-    /// Enters a nested lookup application within a contextual match.
-    /// </summary>
-    public void PushNestedApplication() => this.nestedApplicationDepth++;
-
-    /// <summary>
-    /// Leaves a nested lookup application within a contextual match.
-    /// </summary>
-    public void PopNestedApplication() => this.nestedApplicationDepth--;
 
     /// <summary>
     /// One glyph's font and metrics, stored alongside the glyph record.

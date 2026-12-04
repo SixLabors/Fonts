@@ -149,11 +149,6 @@ internal sealed class UniversalShaper : DefaultShaper
     private const int DottedCircle = 0x25cc;
 
     /// <summary>
-    /// The font metrics used for glyph lookups.
-    /// </summary>
-    private readonly FontMetrics fontMetrics;
-
-    /// <summary>
     /// Whether any broken clusters were detected during syllable setup.
     /// </summary>
     private bool hasBrokenClusters;
@@ -180,12 +175,10 @@ internal sealed class UniversalShaper : DefaultShaper
     /// </summary>
     /// <param name="script">The script classification.</param>
     /// <param name="textOptions">The text options.</param>
-    /// <param name="fontMetrics">The font metrics for glyph lookups.</param>
-    public UniversalShaper(ScriptClass script, TextOptions textOptions, FontMetrics fontMetrics)
+    public UniversalShaper(ScriptClass script, TextOptions textOptions)
        : base(script, MarkZeroingMode.PreGPos, textOptions)
     {
         this.FallbackMarkPositioning = false;
-        this.fontMetrics = fontMetrics;
         this.setupSyllablesAction = this.SetupSyllables;
         this.reorderAction = this.Reorder;
         this.pauseAction = Pause;
@@ -199,7 +192,7 @@ internal sealed class UniversalShaper : DefaultShaper
 
     /// <inheritdoc/>
     protected override void PreprocessText(ShapingBuffer buffer, int index, int count)
-        => VowelConstraints.Insert(buffer, this.fontMetrics, this.ScriptClass, index, count);
+        => VowelConstraints.Insert(buffer, this.ScriptClass, index, count);
 
     /// <inheritdoc/>
     protected override void PlanFeatures(ShapingBuffer buffer, int index, int count)
@@ -529,7 +522,6 @@ internal sealed class UniversalShaper : DefaultShaper
             return;
         }
 
-        FontMetrics fontMetrics = this.fontMetrics;
         int max = index + count;
         int start = index;
         int end = NextSyllable(buffer, index, max);
@@ -540,7 +532,7 @@ internal sealed class UniversalShaper : DefaultShaper
 
         if (this.hasBrokenClusters)
         {
-            if (fontMetrics.TryGetGlyphId(new(DottedCircle), out ushort circleId))
+            if (buffer.TryGetGlyphId(new(DottedCircle), out ushort circleId))
             {
                 // Insert one base into each broken syllable. The bounds grow as
                 // records are inserted, so both the current syllable end and the

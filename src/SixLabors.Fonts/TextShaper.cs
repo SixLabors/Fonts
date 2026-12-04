@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using SixLabors.Fonts.Tables.AdvancedTypographic;
+using SixLabors.Fonts.Unicode;
 
 namespace SixLabors.Fonts;
 
@@ -123,115 +124,102 @@ public static partial class TextShaper
                 bidiMode);
 
             ShapingBuffer shaped = ShapeCore(buffer.Text, options, scratch, null, true);
+            RecordBidiGlyphRanges(shaped, scratch);
+
+            BidiRun[] bidiRuns = scratch.BidiRuns;
+            ShapedGlyphRange[] bidiGlyphRanges = scratch.BidiGlyphRanges;
+            int bidiRunCount = scratch.BidiRunCount;
+            int[] bidiRunOrder = scratch.GetBidiRunOrder(bidiRunCount);
             Span<int> lineEnds = default;
 
             if (bidiMode == TextBidiMode.Normal)
             {
-                // ShapeCore deliberately leaves positioned records in logical order
-                // because layout cannot choose visual order until line breaking. This
-                // API has no soft wrapping, so each newline function fixes a complete
-                // line on which the shared L2 transformation can run immediately.
+                // This API has no soft wrapping, so each newline function fixes a
+                // complete line. Apply rule L2 to the bidi runs of each line. A run
+                // is one unit: its glyphs get their visual order in the loop below.
                 ReadOnlySpan<int> paragraphEnds = scratch.BidiData.ParagraphEnds;
                 lineEnds = buffer.ReserveLineEnds(paragraphEnds.Length);
-                int glyphStart = 0;
+                int runStart = 0;
                 for (int paragraph = 0; paragraph <= paragraphEnds.Length; paragraph++)
                 {
                     int codePointEnd = paragraph < paragraphEnds.Length ? paragraphEnds[paragraph] : scratch.BidiData.Length;
-                    int glyphEnd = glyphStart;
-                    while (glyphEnd < shaped.Count && shaped[glyphEnd].CodePointIndex < codePointEnd)
+                    int runEnd = runStart;
+                    while (runEnd < bidiRunCount && bidiRuns[runEnd].Start < codePointEnd)
                     {
-                        glyphEnd++;
+                        runEnd++;
                     }
 
-                    BidiReordering.Reorder(shaped, scratch.BidiRuns, scratch.BidiMap, glyphStart, glyphEnd);
-                    if (buffer.LayoutMode.IsVertical())
-                    {
-                        // HarfBuzz normalizes bottom-to-top runs by reversing whole
-                        // graphemes before shaping. UAX #9 has already reversed every
-                        // glyph record, so restore the shaped order inside each
-                        // right-to-left grapheme without changing its line position.
-                        int graphemeStart = glyphStart;
-                        while (graphemeStart < glyphEnd)
-                        {
-                            ref GlyphShapingData first = ref shaped[graphemeStart];
-                            int graphemeIndex = first.GraphemeIndex;
-                            int graphemeEnd = graphemeStart + 1;
-                            while (graphemeEnd < glyphEnd && shaped[graphemeEnd].GraphemeIndex == graphemeIndex)
-                            {
-                                graphemeEnd++;
-                            }
-
-                            if (first.Direction == TextDirection.RightToLeft)
-                            {
-                                shaped.ReverseRange(graphemeStart, graphemeEnd);
-                            }
-
-                            graphemeStart = graphemeEnd;
-                        }
-                    }
+                    BidiReordering.Reorder(bidiRuns, bidiRunOrder, runStart, runEnd);
 
                     if (paragraph < paragraphEnds.Length)
                     {
-                        lineEnds[paragraph] = glyphEnd;
+                        // The runs of a line stay inside the glyph range of that
+                        // line, so the line ends where its last run ends.
+                        lineEnds[paragraph] = runEnd == 0 ? 0 : bidiGlyphRanges[runEnd - 1].End;
                     }
 
-                    glyphStart = glyphEnd;
+                    runStart = runEnd;
                 }
             }
-            else
-            {
-                // Reuse the layout pipeline's per-run finalization so the public
-                // directional-run contract and internal layout cannot diverge.
-                FinalizeDirectionalRuns(shaped, buffer.LayoutMode, scratch);
-            }
 
+            // Each span of the buffer is in visual order. Read the spans of each
+            // bidi run in visual order and write the glyphs in sequence, so that no
+            // glyph record moves here.
             int count = shaped.Count;
             Span<ShapedGlyph> destination = buffer.Reserve(count);
-            for (int i = 0; i < count; i++)
+            int i = 0;
+            for (int orderIndex = 0; orderIndex < bidiRunCount; orderIndex++)
             {
-                ref GlyphShapingData shaping = ref shaped[i];
-                ref ShapingBuffer.GlyphMetricsEntry entry = ref shaped.MetricsAt(i);
-                ref GlyphShapingPosition position = ref shaped.PositionAt(i);
-                FontGlyphMetrics glyphMetrics = entry.Metrics;
-
-                // Internal positioning remains in design units. Scale once by the
-                // supplied Font.Size before publishing, with no caller-side scaling
-                // and no DPI mixed into the shaping result.
-                float scale = font.Size / glyphMetrics.UnitsPerEm;
-                Vector2 offset = (new Vector2(position.Bounds.X, position.Bounds.Y) + glyphMetrics.Offset) * scale;
-
-                // Mixed vertical layout shapes upright characters vertically but
-                // leaves sideways characters horizontal for the layout rotation.
-                bool isVertical = AdvancedTypographicUtils.IsVerticalGlyph(shaping.CodePoint, buffer.LayoutMode);
-
-                // Shaping publishes an advance vector in the shaper's Y-up coordinate
-                // system. The inactive axis is zero; device-space inversion belongs to
-                // the renderer consuming the result.
-                float advanceWidth = isVertical ? 0 : entry.GetAdvanceWidth(in position) * scale;
-                float advanceHeight = isVertical ? -entry.GetAdvanceHeight(in position) * scale : 0;
-                if (isVertical)
+                int bidiRunIndex = bidiRunOrder[orderIndex];
+                ShapedGlyphRange range = bidiGlyphRanges[bidiRunIndex];
+                bool rightToLeft = (bidiRuns[bidiRunIndex].Level & 1) != 0;
+                ShapingBuffer.VisualOrderEnumerator glyphs = new(shaped, range.Start, range.End, rightToLeft);
+                while (glyphs.MoveNext(out int source))
                 {
-                    // Fonts with vertical metrics place the origin above the glyph
-                    // ink by the authored top side bearing.
-                    float verticalOriginY = glyphMetrics.Bounds.Max.Y + glyphMetrics.TopSideBearing;
-                    VerticalMetrics verticalMetrics = glyphMetrics.FontMetrics.VerticalMetrics;
-                    if (verticalMetrics.Synthesized)
+                    ref GlyphShapingData shaping = ref shaped[source];
+                    ref ShapingBuffer.GlyphMetricsEntry entry = ref shaped.MetricsAt(source);
+                    ref GlyphShapingPosition position = ref shaped.PositionAt(source);
+                    FontGlyphMetrics glyphMetrics = entry.Metrics;
+
+                    // Internal positioning remains in design units. Scale once by the
+                    // supplied Font.Size before publishing, with no caller-side scaling
+                    // and no DPI mixed into the shaping result.
+                    float scale = font.Size / glyphMetrics.UnitsPerEm;
+                    Vector2 offset = (new Vector2(position.Bounds.X, position.Bounds.Y) + glyphMetrics.Offset) * scale;
+
+                    // Mixed vertical layout shapes upright characters vertically but
+                    // leaves sideways characters horizontal for the layout rotation.
+                    bool isVertical = AdvancedTypographicUtils.IsVerticalGlyph(shaping.CodePoint, buffer.LayoutMode);
+
+                    // Shaping publishes an advance vector in the shaper's Y-up coordinate
+                    // system. The inactive axis is zero; device-space inversion belongs to
+                    // the renderer consuming the result.
+                    float advanceWidth = isVertical ? 0 : entry.GetAdvanceWidth(in position) * scale;
+                    float advanceHeight = isVertical ? -entry.GetAdvanceHeight(in position) * scale : 0;
+                    if (isVertical)
                     {
-                        // HarfBuzz centers glyph extents within the synthesized
-                        // ascender-to-descender advance when vertical tables are
-                        // absent. Floor preserves its integer midpoint behavior.
-                        float fontAdvance = verticalMetrics.Ascender - verticalMetrics.Descender;
-                        verticalOriginY = glyphMetrics.Bounds.Max.Y + MathF.Floor((fontAdvance - glyphMetrics.Height) * .5F);
+                        // Fonts with vertical metrics place the origin above the glyph
+                        // ink by the authored top side bearing.
+                        float verticalOriginY = glyphMetrics.Bounds.Max.Y + glyphMetrics.TopSideBearing;
+                        VerticalMetrics verticalMetrics = glyphMetrics.FontMetrics.VerticalMetrics;
+                        if (verticalMetrics.Synthesized)
+                        {
+                            // HarfBuzz centers glyph extents within the synthesized
+                            // ascender-to-descender advance when vertical tables are
+                            // absent. Floor preserves its integer midpoint behavior.
+                            float fontAdvance = verticalMetrics.Ascender - verticalMetrics.Descender;
+                            verticalOriginY = glyphMetrics.Bounds.Max.Y + MathF.Floor((fontAdvance - glyphMetrics.Height) * .5F);
+                        }
+
+                        // The vertical origin lies at half the horizontal advance and
+                        // at the authored or synthesized Y origin. Subtracting it turns
+                        // the horizontal glyph origin into the vertical shaping origin
+                        // while preserving the public Y-up coordinate system.
+                        offset -= new Vector2(glyphMetrics.AdvanceWidth / 2, verticalOriginY) * scale;
                     }
 
-                    // The vertical origin lies at half the horizontal advance and
-                    // at the authored or synthesized Y origin. Subtracting it turns
-                    // the horizontal glyph origin into the vertical shaping origin
-                    // while preserving the public Y-up coordinate system.
-                    offset -= new Vector2(glyphMetrics.AdvanceWidth / 2, verticalOriginY) * scale;
+                    destination[i++] = new ShapedGlyph(glyphMetrics.GlyphId, shaping.StringIndex, shaping.GraphemeIndex, advanceWidth, advanceHeight, offset);
                 }
-
-                destination[i] = new ShapedGlyph(glyphMetrics.GlyphId, shaping.StringIndex, shaping.GraphemeIndex, advanceWidth, advanceHeight, offset);
             }
 
             // Public shaping has no placeholder text runs, so the paragraph loop's

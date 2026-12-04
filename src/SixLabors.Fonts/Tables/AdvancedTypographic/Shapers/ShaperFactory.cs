@@ -82,13 +82,13 @@ internal static class ShaperFactory
             // Hebrew
             ScriptClass.Hebrew => useMetamorphosis
                 ? DefaultShaper.CreateForMetamorphosis(script, textOptions, true)
-                : new HebrewShaper(script, textOptions, fontMetrics, unicodeScriptTag != default),
+                : new HebrewShaper(script, textOptions, unicodeScriptTag != default),
 
             // Thai / Lao
             ScriptClass.Thai
             or ScriptClass.Lao => useMetamorphosis
                 ? DefaultShaper.CreateForMetamorphosis(script, textOptions, false)
-                : new ThaiShaper(script, textOptions, fontMetrics, unicodeScriptTag != default),
+                : new ThaiShaper(script, textOptions, unicodeScriptTag != default),
 
             // Hangul
             ScriptClass.Hangul => useMetamorphosis
@@ -116,14 +116,14 @@ internal static class ShaperFactory
             : IsThirdRevision(unicodeScriptTag)
             ? useMetamorphosis
                 ? DefaultShaper.CreateForMetamorphosis(script, textOptions, false)
-                : new UniversalShaper(script, textOptions, fontMetrics)
+                : new UniversalShaper(script, textOptions)
             : (useMetamorphosis
                 ? DefaultShaper.CreateForMetamorphosis(script, textOptions, false)
                 : new IndicShaper(script, unicodeScriptTag, textOptions, fontMetrics)),
 
             ScriptClass.Khmer => useMetamorphosis
                 ? DefaultShaper.CreateForMetamorphosis(script, textOptions, false)
-                : new KhmerShaper(script, textOptions, fontMetrics),
+                : new KhmerShaper(script, textOptions),
 
             // Myanmar
             ScriptClass.Myanmar
@@ -138,7 +138,7 @@ internal static class ShaperFactory
             => unicodeScriptTag == Mym2Tag
             ? useMetamorphosis
                 ? DefaultShaper.CreateForMetamorphosis(script, textOptions, false)
-                : new MyanmarShaper(script, textOptions, fontMetrics)
+                : new MyanmarShaper(script, textOptions)
             : new DefaultShaper(script, textOptions),
 
             ScriptClass.MyanmarZawgyi => useMetamorphosis
@@ -240,7 +240,7 @@ internal static class ShaperFactory
             // no script system still needs broken-syllable repair and reordering.
             => useMetamorphosis
                 ? DefaultShaper.CreateForMetamorphosis(script, textOptions, false)
-                : new UniversalShaper(script, textOptions, fontMetrics),
+                : new UniversalShaper(script, textOptions),
             _ => new DefaultShaper(script, textOptions),
         };
 }

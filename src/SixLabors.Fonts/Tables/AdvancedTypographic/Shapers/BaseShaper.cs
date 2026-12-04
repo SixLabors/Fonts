@@ -138,12 +138,11 @@ internal abstract class BaseShaper
     /// <summary>
     /// Assigns the features to each glyph within the buffer.
     /// </summary>
-    /// <param name="fontMetrics">The font metrics, which decide what the font can draw.</param>
     /// <param name="buffer">The glyph shaping buffer.</param>
     /// <param name="index">The zero-based index of the elements to assign.</param>
     /// <param name="count">The number of elements to assign.</param>
     /// <param name="isVertical">Whether the run uses vertical shaping.</param>
-    public void Plan(FontMetrics fontMetrics, ShapingBuffer buffer, int index, int count, bool isVertical)
+    public void Plan(ShapingBuffer buffer, int index, int count, bool isVertical)
     {
         // The text is prepared before any feature is planned, so every later
         // stage sees the records this step inserts. It reads the text alone, so
@@ -158,7 +157,7 @@ internal abstract class BaseShaper
 
             // Normalizing settles which characters the run is spelled with, so it
             // runs before any feature is planned against them, and once.
-            count += TextNormalizer.Normalize(this, fontMetrics, buffer, index, count);
+            count += TextNormalizer.Normalize(this, buffer, index, count);
         }
 
         // Registration is deterministic for a plan's identity, so the first pass

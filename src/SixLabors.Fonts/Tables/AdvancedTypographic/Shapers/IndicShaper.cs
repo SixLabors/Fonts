@@ -288,7 +288,7 @@ internal sealed class IndicShaper : DefaultShaper
 
     /// <inheritdoc />
     protected override void PreprocessText(ShapingBuffer buffer, int index, int count)
-        => VowelConstraints.Insert(buffer, this.fontMetrics, this.ScriptClass, index, count);
+        => VowelConstraints.Insert(buffer, this.ScriptClass, index, count);
 
     /// <inheritdoc />
     public override bool TryDecompose(CodePoint codePoint, out CodePoint first, out CodePoint second)
@@ -545,10 +545,9 @@ internal sealed class IndicShaper : DefaultShaper
         Span<ushort> probeGlyphs = stackalloc ushort[3];
 
         ShapingConfiguration indicConfiguration = this.indicConfiguration;
-        FontMetrics fontMetrics = this.fontMetrics;
         CodePoint viramaPoint = new(indicConfiguration.Virama);
 
-        if (fontMetrics.TryGetGlyphId(viramaPoint, out ushort viramaId))
+        if (buffer.TryGetGlyphId(viramaPoint, out ushort viramaId))
         {
             for (int i = 0; i < count; i++)
             {
@@ -567,7 +566,7 @@ internal sealed class IndicShaper : DefaultShaper
 
         if (this.hasBrokenClusters)
         {
-            if (fontMetrics.TryGetGlyphId(new(DottedCircle), out ushort circleId))
+            if (buffer.TryGetGlyphId(new(DottedCircle), out ushort circleId))
             {
                 Span<ushort> glyphs = stackalloc ushort[2];
                 while (start < max)

@@ -140,6 +140,7 @@ public partial class HarfBuzzCorpusTests
     /// <returns>
     /// The font, shaping options, input code points, and recorded result for each case.
     /// A null result selects a live HarfBuzzSharp comparison for an OpenType case.
+    /// An OpenType case that is newer than the HarfBuzzSharp reference has its recorded result.
     /// </returns>
     public static TheoryData<string, string, string, string?> CorpusCases()
     {
@@ -187,7 +188,12 @@ public partial class HarfBuzzCorpusTests
                     continue;
                 }
 
-                data.Add(fontPath, parts[1], parts[2], isAat ? parts[3] : null);
+                bool useRecordedResult = isAat;
+#if HARFBUZZSHARP_14_2_1_1
+                useRecordedResult |= HasNewerRecordedResult(Path.GetFileName(fontPath), parts[1], parts[2]);
+#endif
+
+                data.Add(fontPath, parts[1], parts[2], useRecordedResult ? parts[3] : null);
             }
         }
 
@@ -200,7 +206,7 @@ public partial class HarfBuzzCorpusTests
     /// <param name="fontPath">The font to shape with.</param>
     /// <param name="options">The case's options, which may name features.</param>
     /// <param name="codePoints">The characters to shape.</param>
-    /// <param name="expectedOutput">The recorded AAT result. A null value selects a live comparison.</param>
+    /// <param name="expectedOutput">The recorded result. A null value selects a live comparison.</param>
     [Theory]
     [MemberData(nameof(CorpusCases))]
     public void ShapesAsReferenceDoes(string fontPath, string options, string codePoints, string? expectedOutput)
@@ -563,6 +569,23 @@ public partial class HarfBuzzCorpusTests
     }
 
 #if HARFBUZZSHARP_14_2_1_1
+    /// <summary>
+    /// Finds the OpenType corpus rows that record a HarfBuzz behavior newer than HarfBuzzSharp 14.2.1.1.
+    /// These rows compare with the recorded result and not with the live reference.
+    /// </summary>
+    /// <remarks>
+    /// The Hangul rows record two changes to the dotted circle of a tone mark. An inserted
+    /// circle has its own Unicode properties, and a circle in the text is the base of the
+    /// tone mark after it.
+    /// </remarks>
+    /// <param name="font">The name of the font file.</param>
+    /// <param name="options">The shaping options in the corpus row.</param>
+    /// <param name="input">The code points in the corpus row.</param>
+    /// <returns><see langword="true"/> if the case uses the recorded result.</returns>
+    private static bool HasNewerRecordedResult(string font, string options, string input)
+        => (font, options, input) is
+            ("da410c694bf4bd186d0b114a5587d0d20df6766c.ttf", "", "U+1100,U+302E" or "U+1100,U+302F" or "U+302F" or "U+25CC,U+302E" or "U+25CC,U+302F");
+
     /// <summary>
     /// Finds verified OpenType reference errors in HarfBuzzSharp 14.2.1.1.
     /// </summary>

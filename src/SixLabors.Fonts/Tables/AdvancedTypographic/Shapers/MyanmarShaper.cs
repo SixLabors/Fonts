@@ -97,11 +97,6 @@ internal sealed class MyanmarShaper : DefaultShaper
     private readonly TextOptions textOptions;
 
     /// <summary>
-    /// The font metrics used for glyph lookups.
-    /// </summary>
-    private readonly FontMetrics fontMetrics;
-
-    /// <summary>
     /// Whether any broken clusters were detected during syllable setup.
     /// </summary>
     private bool hasBrokenClusters;
@@ -133,13 +128,11 @@ internal sealed class MyanmarShaper : DefaultShaper
     /// </summary>
     /// <param name="script">The script classification.</param>
     /// <param name="textOptions">The text options.</param>
-    /// <param name="fontMetrics">The font metrics for glyph lookups.</param>
-    public MyanmarShaper(ScriptClass script, TextOptions textOptions, FontMetrics fontMetrics)
+    public MyanmarShaper(ScriptClass script, TextOptions textOptions)
        : base(script, MarkZeroingMode.PreGPos, textOptions)
     {
         this.FallbackMarkPositioning = false;
         this.textOptions = textOptions;
-        this.fontMetrics = fontMetrics;
         this.setupSyllablesAction = this.SetupSyllables;
         this.initialReorderAction = this.InitialReorder;
         this.pauseAction = Pause;
@@ -290,14 +283,13 @@ internal sealed class MyanmarShaper : DefaultShaper
             return;
         }
 
-        FontMetrics fontMetrics = this.fontMetrics;
         int max = index + count;
         int start = index;
         int end = NextSyllable(buffer, index, max);
 
         if (this.hasBrokenClusters)
         {
-            if (fontMetrics.TryGetGlyphId(new(DottedCircle), out ushort circleId))
+            if (buffer.TryGetGlyphId(new(DottedCircle), out ushort circleId))
             {
                 Span<ushort> glyphs = stackalloc ushort[2];
                 while (start < max)

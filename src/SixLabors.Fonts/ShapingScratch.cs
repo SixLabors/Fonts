@@ -59,6 +59,12 @@ internal sealed class ShapingScratch
     private ShapedGlyphRange[] bidiGlyphRanges = new ShapedGlyphRange[4];
 
     /// <summary>
+    /// The bidi-run indices of the current pass in output order, grown to the
+    /// high-water run count.
+    /// </summary>
+    private int[] bidiRunOrder = new int[4];
+
+    /// <summary>
     /// The per-glyph identity records of the current pass's projection, grown to
     /// the high-water glyph count.
     /// </summary>
@@ -223,6 +229,27 @@ internal sealed class ShapingScratch
         }
 
         return (this.infos, this.positions);
+    }
+
+    /// <summary>
+    /// Gets the bidi-run order storage for the given run count. Entry <c>i</c> has
+    /// the value <c>i</c>, which is the logical order.
+    /// </summary>
+    /// <param name="count">The number of bidi runs.</param>
+    /// <returns>The order storage; entries beyond the count are undefined.</returns>
+    public int[] GetBidiRunOrder(int count)
+    {
+        if (this.bidiRunOrder.Length < count)
+        {
+            this.bidiRunOrder = new int[Math.Max(count, this.bidiRunOrder.Length * 2)];
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            this.bidiRunOrder[i] = i;
+        }
+
+        return this.bidiRunOrder;
     }
 
     /// <summary>

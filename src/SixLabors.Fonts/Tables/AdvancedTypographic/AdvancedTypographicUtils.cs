@@ -1002,7 +1002,7 @@ internal static class AdvancedTypographicUtils
             }
             while (next < end && buffer[next].GraphemeIndex == grapheme);
 
-            bool backwards = !verticalLayout && buffer[start].Direction == TextDirection.RightToLeft;
+            bool backwards = !verticalLayout && buffer.ShapingDirection == TextDirection.RightToLeft;
             int first = backwards ? next - 1 : start;
             int stop = backwards ? start - 1 : next;
             int step = backwards ? -1 : 1;
@@ -1125,7 +1125,7 @@ internal static class AdvancedTypographicUtils
         position.Bounds.X += buffer.PositionAt(baseIndex).Bounds.X;
         position.Bounds.Y += buffer.PositionAt(baseIndex).Bounds.Y;
 
-        bool rightToLeft = buffer[currentIndex].Direction == TextDirection.RightToLeft;
+        bool rightToLeft = buffer.ShapingDirection == TextDirection.RightToLeft;
         int firstAdvance = Math.Min(baseIndex, currentIndex);
         int endAdvance = Math.Max(baseIndex, currentIndex);
         bool subtractAdvance = baseIndex < currentIndex;
@@ -1620,7 +1620,7 @@ internal static class AdvancedTypographicUtils
 
             ref GlyphShapingPosition position = ref buffer.PositionAt(i);
             if (adjustOffsets
-                && (data.Direction == TextDirection.LeftToRight || buffer.TextOptions.LayoutMode.IsVertical()))
+                && (buffer.ShapingDirection == TextDirection.LeftToRight || buffer.TextOptions.LayoutMode.IsVertical()))
             {
                 // With no positioning table, a forward-flowing mark hangs over the
                 // preceding glyph after its advance is removed. Browsers normalize

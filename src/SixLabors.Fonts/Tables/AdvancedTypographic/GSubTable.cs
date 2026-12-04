@@ -166,7 +166,7 @@ internal class GSubTable : Table
         // Shapers can adjust the count during initialization and feature processing so we must capture
         // the current count to allow resetting indexes and processing counts.
         int collectionCount = buffer.Count;
-        shaper.Plan(fontMetrics, buffer, index, count, run.IsVertical);
+        shaper.Plan(buffer, index, count, run.IsVertical);
         int delta = buffer.Count - collectionCount;
         count += delta;
 
