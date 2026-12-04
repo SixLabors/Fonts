@@ -375,7 +375,12 @@ public static partial class Generator
     /// <param name="arabicJoiningTrie">The Arabic joining type and group trie.</param>
     /// <param name="scriptTrie">The Unicode script trie.</param>
     /// <returns>The code points and their shaping categories.</returns>
-    private static List<Codepoint> GenerateUniversalShapingDataTrie(UnicodeTrie unicodeGeneralCategory, UnicodeTrie indicSyllabicCategoryTrie, UnicodeTrie indicPositionalCategoryTrie, UnicodeTrie arabicJoiningTrie, UnicodeTrie scriptTrie)
+    private static List<Codepoint> GenerateUniversalShapingDataTrie(
+        UnicodeTrie unicodeGeneralCategory,
+        UnicodeTrie indicSyllabicCategoryTrie,
+        UnicodeTrie indicPositionalCategoryTrie,
+        UnicodeTrie arabicJoiningTrie,
+        UnicodeTrie scriptTrie)
     {
         static ArabicJoiningType GetJoiningType(int codePoint, uint value, GC category)
         {
@@ -777,7 +782,8 @@ public static partial class Generator
             max = decompositions.Count - 1;
             foreach (KeyValuePair<int, List<int>> item in decompositions)
             {
-                writer.Write($"            {{ 0x{item.Key:X}, new int[] {{ {string.Join(',', item.Value.Select(x => "0x" + x.ToString("X", CultureInfo.InvariantCulture)))} }} }}");
+                writer.Write(
+                    $"            {{ 0x{item.Key:X}, new int[] {{ {string.Join(',', item.Value.Select(x => "0x" + x.ToString("X", CultureInfo.InvariantCulture)))} }} }}");
                 if (counter != max)
                 {
                     writer.Write(",");
