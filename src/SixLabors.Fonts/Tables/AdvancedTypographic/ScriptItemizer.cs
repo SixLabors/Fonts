@@ -133,6 +133,15 @@ internal static class ScriptItemizer
             int index = i;
             ShapingRun run = ReadRun(buffer, ref i, maxCount, out int count);
 
+            // A font holds its lookups in the horizontal direction of the script.
+            // When that direction is not the resolved direction of the run, put
+            // the run in shaping order for the lookups.
+            bool oppositeDirection = run.GetShapingDirection(buffer, index, count) != buffer[index].Direction;
+            if (oppositeDirection)
+            {
+                buffer.LogicalToShapingOrder(index, index + count);
+            }
+
             // With no substitution table the font offers no script of its own, so
             // the run is planned against the default design.
             ShapePlan shapePlan = buffer.GetOrCreatePlan(run.Script, default, fontMetrics, run.Culture, run.FeatureTags);
@@ -168,6 +177,11 @@ internal static class ScriptItemizer
                 delta = buffer.Count - collectionCount;
                 i += delta;
                 count += delta;
+            }
+
+            if (oppositeDirection)
+            {
+                buffer.SubstitutedToLogicalOrder(index, index + count);
             }
 
             MarkCursiveTrackingRun(buffer, index, count, run.Script);
@@ -219,6 +233,7 @@ internal static class ScriptItemizer
         private int textRunIndex;
         private readonly TextDirection direction;
         private readonly bool isVertical;
+        private readonly bool isOppositeShapingDirection;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ShapingRun"/> struct from the first shaping record in a run.
@@ -234,6 +249,7 @@ internal static class ScriptItemizer
             this.textRunIndex = first.TextRunIndex;
             this.direction = first.Direction;
             this.isVertical = UsesVerticalShaping(first.CodePoint, buffer.TextOptions.LayoutMode);
+            this.isOppositeShapingDirection = first.IsOppositeShapingDirection;
         }
 
         /// <summary>
@@ -250,6 +266,58 @@ internal static class ScriptItemizer
         /// Gets the additional feature tags resolved for the run.
         /// </summary>
         public IReadOnlyList<Tag> FeatureTags { get; }
+
+        /// <summary>
+        /// Gets the direction in which the font lookups read the run.
+        /// </summary>
+        /// <remarks>
+        /// A font holds its lookups in the horizontal direction of the script, so a
+        /// horizontal run is shaped in that direction, as HarfBuzz does. A vertical
+        /// run and a run of a script without one direction keep the resolved direction.
+        /// </remarks>
+        /// <param name="buffer">The glyph shaping buffer.</param>
+        /// <param name="index">The zero-based index of the first record in the run.</param>
+        /// <param name="count">The number of records in the run.</param>
+        /// <returns>The shaping direction.</returns>
+        public readonly TextDirection GetShapingDirection(ShapingBuffer buffer, int index, int count)
+        {
+            if (this.isVertical)
+            {
+                return this.direction;
+            }
+
+            switch (ScriptDirectionData.GetDirection(this.Script))
+            {
+                case ScriptHorizontalDirection.LeftToRight:
+                    return TextDirection.LeftToRight;
+
+                case ScriptHorizontalDirection.Either:
+                    return this.direction;
+            }
+
+            if (this.direction == TextDirection.RightToLeft)
+            {
+                return TextDirection.RightToLeft;
+            }
+
+            // Digits in a right-to-left script make a left-to-right run of that script.
+            // The font holds the lookups for such a run in left-to-right order.
+            bool hasNumber = false;
+            int end = index + count;
+            for (int i = index; i < end; i++)
+            {
+                CodePoint codePoint = buffer[i].CodePoint;
+                if (CodePoint.IsLetter(codePoint))
+                {
+                    return TextDirection.RightToLeft;
+                }
+
+                hasNumber |= CodePoint.IsDigit(codePoint)
+                    || CodePoint.GetGraphemeClusterClass(codePoint) == GraphemeClusterClass.RegionalIndicator;
+            }
+
+            return hasNumber ? TextDirection.LeftToRight : TextDirection.RightToLeft;
+        }
 
         /// <summary>
         /// Attempts to extend the run through one adjacent shaping record.
@@ -270,6 +338,14 @@ internal static class ScriptItemizer
                 // shaping call.
                 // Splitting here confines GSUB, GPOS, and cursive attachment to
                 // the same directional boundary without another glyph pass.
+                return false;
+            }
+
+            if (data.IsOppositeShapingDirection != this.isOppositeShapingDirection)
+            {
+                // Positioning gives the shaping direction to the records of a run
+                // that is shaped against its resolved direction. Such a run stays
+                // a separate segment beside a run that has that direction by itself.
                 return false;
             }
 
