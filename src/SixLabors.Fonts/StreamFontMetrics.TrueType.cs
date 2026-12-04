@@ -62,6 +62,11 @@ internal partial class StreamFontMetrics
         return hdmx is not null && hdmx.TryGetAdvance(ppem, glyphId, out advance);
     }
 
+    /// <summary>
+    /// Creates a TrueType interpreter with the limits from the 'maxp' table.
+    /// The interpreter has the function definitions from the 'fpgm' table when the font contains that table.
+    /// </summary>
+    /// <returns>The interpreter.</returns>
     private TrueTypeInterpreter CreateInterpreter()
     {
         TrueTypeFontTables tables = this.trueTypeFontTables!;
@@ -83,6 +88,16 @@ internal partial class StreamFontMetrics
         return interpreter;
     }
 
+    /// <summary>
+    /// Runs the TrueType instructions of a glyph on its scaled outline.
+    /// </summary>
+    /// <param name="hintingMode">The hinting mode.</param>
+    /// <param name="metrics">The metrics of the glyph.</param>
+    /// <param name="glyphVector">The scaled outline. The instructions move its points in place.</param>
+    /// <param name="unscaled">The same outline in font design units.</param>
+    /// <param name="scaleXY">The scale that converts font design units to pixels.</param>
+    /// <param name="pixelSize">The size of the em in pixels.</param>
+    /// <returns>The outcome of the instructions for the glyph.</returns>
     internal TrueTypeHintingResult ApplyTrueTypeHinting(HintingMode hintingMode, FontGlyphMetrics metrics, ref GlyphVector glyphVector, in GlyphVector unscaled, Vector2 scaleXY, float pixelSize)
     {
         if (hintingMode == HintingMode.None || this.outlineType != OutlineType.TrueType)
@@ -166,6 +181,12 @@ internal partial class StreamFontMetrics
         }
     }
 
+    /// <summary>
+    /// Loads the tables and metrics for a font with TrueType outlines.
+    /// </summary>
+    /// <param name="reader">The font reader.</param>
+    /// <param name="source">The source of the font data.</param>
+    /// <returns>The font metrics.</returns>
     private static StreamFontMetrics LoadTrueTypeFont(FontReader reader, FontSource source)
     {
         // Load using recommended order for best performance.
@@ -184,7 +205,14 @@ internal partial class StreamFontMetrics
 
         // hdmx depends on the glyph count from maxp, so it cannot be auto-loaded via TryGetTable.
         HdmxTable? hdmx = HdmxTable.Load(reader, maxp.GlyphCount);
-        IndexLocationTable loca = reader.GetTable<IndexLocationTable>();
+
+        // 'loca' is the first outline table that this method reads.
+        // A font that has only bitmap glyphs has no 'loca' table, so the message must give the cause.
+        IndexLocationTable loca = reader.TryGetTable<IndexLocationTable>()
+            ?? throw new MissingFontTableException(
+                "Missing required 'loca' table. Fonts without outlines, such as fonts with only bitmap glyphs, are not supported.",
+                IndexLocationTable.TableName);
+
         GlyphTable glyf = reader.GetTable<GlyphTable>();
         KerningTable? kern = reader.TryGetTable<KerningTable>();
         NameTable name = reader.GetTable<NameTable>();
@@ -258,6 +286,19 @@ internal partial class StreamFontMetrics
         return new StreamFontMetrics(tables, source, glyphVariationProcessor);
     }
 
+    /// <summary>
+    /// Creates the metrics for a glyph with a TrueType outline.
+    /// A color glyph source replaces the outline when the font and <paramref name="colorSupport"/> permit it.
+    /// </summary>
+    /// <param name="codePoint">The code point that the glyph represents.</param>
+    /// <param name="glyphId">The glyph identifier.</param>
+    /// <param name="glyphType">The glyph type.</param>
+    /// <param name="textAttributes">The text attributes to apply to the glyph.</param>
+    /// <param name="textDecorations">The text decorations to apply to the glyph.</param>
+    /// <param name="colorSupport">The color font formats that the caller permits.</param>
+    /// <param name="isVerticalLayout">Whether the layout is vertical.</param>
+    /// <param name="palette">The color palette, or <see langword="null"/> for the default palette.</param>
+    /// <returns>The glyph metrics.</returns>
     private FontGlyphMetrics CreateTrueTypeGlyphMetrics(
         in CodePoint codePoint,
         ushort glyphId,
@@ -383,17 +424,26 @@ internal partial class StreamFontMetrics
             glyphType);
     }
 
+    /// <summary>
+    /// Creates the interpreters for the interpreter pool of a font.
+    /// </summary>
     private sealed class TrueTypeInterpreterPooledObjectPolicy
      : IPooledObjectPolicy<TrueTypeInterpreter>
     {
         private readonly StreamFontMetrics owner;
 
+        /// <summary>
+        /// Initializes a new instance of the <see cref="TrueTypeInterpreterPooledObjectPolicy"/> class.
+        /// </summary>
+        /// <param name="owner">The font metrics that create the interpreters.</param>
         public TrueTypeInterpreterPooledObjectPolicy(StreamFontMetrics owner)
             => this.owner = owner;
 
+        /// <inheritdoc/>
         public TrueTypeInterpreter Create()
             => this.owner.CreateInterpreter();
 
+        /// <inheritdoc/>
         public bool Return(TrueTypeInterpreter interpreter)
             => true; // Always accept returned instances.
     }
