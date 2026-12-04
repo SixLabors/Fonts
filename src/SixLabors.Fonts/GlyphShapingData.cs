@@ -94,6 +94,11 @@ internal struct GlyphShapingData
     private const ushort CursiveScriptFlag = 1 << 14;
 
     /// <summary>
+    /// The <see cref="flags"/> bit recording <see cref="IsOppositeShapingDirection"/>.
+    /// </summary>
+    private const ushort OppositeShapingDirectionFlag = 1 << 15;
+
+    /// <summary>
     /// The <see cref="flags"/> bits reserved for the script-specific mark-order override.
     /// </summary>
     private const ushort MarkOrderFlags = MarkOrder22Flag | MarkOrder26Flag;
@@ -193,6 +198,7 @@ internal struct GlyphShapingData
         this.IsFixedStretch = data.IsFixedStretch;
         this.IsRepeatingStretch = data.IsRepeatingStretch;
         this.IsCursiveScript = data.IsCursiveScript;
+        this.IsOppositeShapingDirection = data.IsOppositeShapingDirection;
 
         this.Syllable = data.Syllable;
 
@@ -414,6 +420,17 @@ internal struct GlyphShapingData
     {
         readonly get => (this.flags & CursiveScriptFlag) != 0;
         set => this.flags = value ? (ushort)(this.flags | CursiveScriptFlag) : (ushort)(this.flags & ~CursiveScriptFlag);
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the shaping direction of the glyph's
+    /// segment is the opposite of the resolved direction of the glyph. The font
+    /// lookups read such a segment with its graphemes in reverse order.
+    /// </summary>
+    public bool IsOppositeShapingDirection
+    {
+        readonly get => (this.flags & OppositeShapingDirectionFlag) != 0;
+        set => this.flags = value ? (ushort)(this.flags | OppositeShapingDirectionFlag) : (ushort)(this.flags & ~OppositeShapingDirectionFlag);
     }
 
     /// <summary>

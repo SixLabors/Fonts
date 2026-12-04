@@ -165,6 +165,15 @@ internal class GSubTable : Table
             int index = i;
             ScriptItemizer.ShapingRun run = ScriptItemizer.ReadRun(buffer, ref i, maxCount, out int count);
 
+            // A font holds its lookups in the horizontal direction of the script.
+            // When that direction is not the resolved direction of the run, put
+            // the run in shaping order for the lookups.
+            bool oppositeDirection = run.GetShapingDirection(buffer, index, count) != buffer[index].Direction;
+            if (oppositeDirection)
+            {
+                buffer.LogicalToShapingOrder(index, index + count);
+            }
+
             Tag unicodeScriptTag = this.GetUnicodeScriptTag(run.Script);
             ShapePlan shapePlan = buffer.GetOrCreatePlan(run.Script, unicodeScriptTag, fontMetrics, run.Culture, run.FeatureTags);
 
@@ -221,6 +230,11 @@ internal class GSubTable : Table
                 delta = buffer.Count - collectionCount;
                 count += delta;
                 i += delta;
+            }
+
+            if (oppositeDirection)
+            {
+                buffer.SubstitutedToLogicalOrder(index, index + count);
             }
 
             // Record the segment with its post-substitution range so the in-place

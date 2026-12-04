@@ -371,6 +371,13 @@ internal sealed class ShapingBuffer
     public bool HasVowelConstraintCandidates { get; set; }
 
     /// <summary>
+    /// Gets a value indicating whether any record belongs to a segment whose shaping
+    /// direction is the opposite of its resolved direction. Text without such a
+    /// segment is never walked for it.
+    /// </summary>
+    public bool HasOppositeShapingDirection { get; private set; }
+
+    /// <summary>
     /// Gets the union of every feature bit enabled on any record, accumulated as
     /// features are turned on. A lookup whose mask shares no bit with it cannot
     /// match any record, so the drivers skip it without walking the buffer. The
@@ -604,6 +611,7 @@ internal sealed class ShapingBuffer
         this.randomState = 1;
         this.EnabledFeatureMaskUnion = ShapePlanFeatures.GlobalFeatureMask;
         this.glyphDigest = default;
+        this.HasOppositeShapingDirection = false;
         this.placeholderBidiRuns.Clear();
         this.SegmentPlans.Clear();
 
@@ -644,6 +652,7 @@ internal sealed class ShapingBuffer
         this.HasUnmatchedVariationSequences = false;
         this.HasFractionSlash = false;
         this.HasVowelConstraintCandidates = false;
+        this.HasOppositeShapingDirection = false;
         this.placeholderBidiRuns.Clear();
         this.SegmentPlans.Clear();
     }
@@ -1073,6 +1082,156 @@ internal sealed class ShapingBuffer
 
             this.ReverseRange(graphemeStart, graphemeEnd);
             graphemeStart = graphemeEnd;
+        }
+    }
+
+    /// <summary>
+    /// Reorders one segment from logical order to shaping order.
+    /// </summary>
+    /// <remarks>
+    /// Call this method when the shaping direction of the segment is not its resolved
+    /// direction. The method reverses the grapheme order and keeps the glyph order
+    /// inside each grapheme, as <c>hb_ensure_native_direction</c> does in HarfBuzz.
+    /// Each record then holds the shaping direction, which the lookups read.
+    /// </remarks>
+    /// <param name="startIndex">The zero-based index of the first record of the segment.</param>
+    /// <param name="endIndex">The zero-based index after the last record of the segment.</param>
+    public void LogicalToShapingOrder(int startIndex, int endIndex)
+    {
+        this.ReverseGraphemeRange(startIndex, endIndex);
+        this.ReverseDirection(startIndex, endIndex);
+    }
+
+    /// <summary>
+    /// Reorders every segment whose shaping direction is not its resolved direction
+    /// from logical order to shaping order. Call this method before positioning.
+    /// </summary>
+    public void LogicalToShapingOrder()
+    {
+        // Substitution in place records the exact segments. Their indices stay
+        // valid because each segment is reordered inside its own range.
+        List<(int Index, int Count, ScriptClass Script, ShapePlan Plan)> segments = this.SegmentPlans;
+        if (segments.Count > 0)
+        {
+            for (int i = 0; i < segments.Count; i++)
+            {
+                (int index, int count, ScriptClass _, ShapePlan _) = segments[i];
+                if (count > 0 && this.data[index].IsOppositeShapingDirection)
+                {
+                    this.LogicalToShapingOrder(index, index + count);
+                }
+            }
+
+            return;
+        }
+
+        // Records seeded across buffers carry no segment list. Positioning makes its
+        // segments after this call, so a range of adjacent marked segments can move
+        // as one unit. PositionedToLogicalOrder() finds the same ranges.
+        int start = 0;
+        while (this.TryGetOppositeRange(ref start, out int end))
+        {
+            this.LogicalToShapingOrder(start, end);
+            start = end;
+        }
+    }
+
+    /// <summary>
+    /// Reorders one substituted segment from shaping order to logical order and marks
+    /// its records, so that positioning can put the segment in shaping order again.
+    /// </summary>
+    /// <remarks>
+    /// The font passes merge their records by ascending codepoint index, so each
+    /// segment must be in logical order between substitution and positioning.
+    /// </remarks>
+    /// <param name="startIndex">The zero-based index of the first record of the segment.</param>
+    /// <param name="endIndex">The zero-based index after the last record of the segment.</param>
+    public void SubstitutedToLogicalOrder(int startIndex, int endIndex)
+    {
+        this.ReverseGraphemeRange(startIndex, endIndex);
+        this.ReverseDirection(startIndex, endIndex);
+        for (int i = startIndex; i < endIndex; i++)
+        {
+            this.data[i].IsOppositeShapingDirection = true;
+        }
+
+        this.HasOppositeShapingDirection = true;
+    }
+
+    /// <summary>
+    /// Reorders one positioned segment from shaping order to the reverse of that
+    /// order and gives each record its resolved direction again.
+    /// </summary>
+    /// <remarks>
+    /// The readers of the buffer reverse the records of a right-to-left bidi run and
+    /// keep the records of a left-to-right bidi run. For a segment shaped against its
+    /// resolved direction, both operations then give the order that HarfBuzz returns.
+    /// </remarks>
+    /// <param name="startIndex">The zero-based index of the first record of the segment.</param>
+    /// <param name="endIndex">The zero-based index after the last record of the segment.</param>
+    public void PositionedToLogicalOrder(int startIndex, int endIndex)
+    {
+        this.ReverseRange(startIndex, endIndex);
+        this.ReverseDirection(startIndex, endIndex);
+    }
+
+    /// <summary>
+    /// Reorders every marked range of a buffer without a segment list. This method
+    /// is the second step of <see cref="LogicalToShapingOrder()"/> for such a buffer.
+    /// </summary>
+    public void PositionedToLogicalOrder()
+    {
+        int start = 0;
+        while (this.TryGetOppositeRange(ref start, out int end))
+        {
+            this.PositionedToLogicalOrder(start, end);
+            start = end;
+        }
+    }
+
+    /// <summary>
+    /// Finds the next range of adjacent records that are marked with
+    /// <see cref="GlyphShapingData.IsOppositeShapingDirection"/> and have one direction.
+    /// </summary>
+    /// <param name="start">The index at which the search starts. On return, the index of the first record of the range.</param>
+    /// <param name="end">On return, the index after the last record of the range.</param>
+    /// <returns><see langword="true"/> if a range was found.</returns>
+    private bool TryGetOppositeRange(ref int start, out int end)
+    {
+        while (start < this.Count && !this.data[start].IsOppositeShapingDirection)
+        {
+            start++;
+        }
+
+        end = start;
+        if (start == this.Count)
+        {
+            return false;
+        }
+
+        TextDirection direction = this.data[start].Direction;
+        end++;
+        while (end < this.Count && this.data[end].IsOppositeShapingDirection && this.data[end].Direction == direction)
+        {
+            end++;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Changes the direction of each record in the range to the opposite direction.
+    /// </summary>
+    /// <param name="startIndex">The zero-based index of the first record.</param>
+    /// <param name="endIndex">The zero-based index after the last record.</param>
+    private void ReverseDirection(int startIndex, int endIndex)
+    {
+        for (int i = startIndex; i < endIndex; i++)
+        {
+            ref GlyphShapingData record = ref this.data[i];
+            record.Direction = record.Direction == TextDirection.RightToLeft
+                ? TextDirection.LeftToRight
+                : TextDirection.RightToLeft;
         }
     }
 
@@ -1573,6 +1732,7 @@ internal sealed class ShapingBuffer
         this.HasUnmatchedVariationSequences |= workspace.HasUnmatchedVariationSequences;
         this.HasFractionSlash |= workspace.HasFractionSlash;
         this.HasVowelConstraintCandidates |= workspace.HasVowelConstraintCandidates;
+        this.HasOppositeShapingDirection |= workspace.HasOppositeShapingDirection;
 
         uint verticalMask = ShapePlanFeatures.VerticalFeatureMask;
 
@@ -1662,6 +1822,7 @@ internal sealed class ShapingBuffer
         this.HasUnmatchedVariationSequences |= workspace.HasUnmatchedVariationSequences;
         this.HasFractionSlash |= workspace.HasFractionSlash;
         this.HasVowelConstraintCandidates |= workspace.HasVowelConstraintCandidates;
+        this.HasOppositeShapingDirection |= workspace.HasOppositeShapingDirection;
 
         uint verticalMask = ShapePlanFeatures.VerticalFeatureMask;
 

@@ -119,6 +119,70 @@ public class HarfBuzzDifferentialTests
         }
     }
 
+    public static TheoryData<string, string, TextDirection> OppositeDirectionCases()
+        => new()
+        {
+            // A left-to-right script in a right-to-left run: pair kerning, ligatures, and marks.
+            { TestFonts.NotoSansRegular, "AV", TextDirection.RightToLeft },
+            { TestFonts.NotoSansRegular, "To", TextDirection.RightToLeft },
+            { TestFonts.NotoSansRegular, "AVo", TextDirection.RightToLeft },
+            { TestFonts.NotoSansRegular, "o\u0301 To AV\u0308", TextDirection.RightToLeft },
+            { TestFonts.OpenSansFile, "AVATAR To Ya. WAV Tc office flag 1/2 fi ffl", TextDirection.RightToLeft },
+
+            // A right-to-left script in a left-to-right run: joining forms, ligatures, and kerning.
+            { TestFonts.NotoSansHebrewRegular, "\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD", TextDirection.LeftToRight },
+            { TestFonts.NotoSansArabicRegular, "\u0633\u0644\u0627\u0645 \u0639\u0644\u064A\u0643\u0645", TextDirection.LeftToRight },
+            { TestFonts.NotoNaskhArabicRegular, "\u0639\u0631\u0628", TextDirection.LeftToRight },
+
+            // Digits of a right-to-left script keep the left-to-right direction.
+            { TestFonts.NotoSansArabicRegular, "\u0661\u0662\u0663", TextDirection.LeftToRight },
+            { TestFonts.NotoSansArabicRegular, "\u0661\u0662\u0663", TextDirection.RightToLeft },
+        };
+
+    [Theory]
+    [MemberData(nameof(OppositeDirectionCases))]
+    public void ShapeRun_OppositeScriptDirection_MatchesHarfBuzz(string fontFile, string text, TextDirection textDirection)
+        => AssertBrowserFixtureRunMatchesHarfBuzz(fontFile, text, textDirection, LayoutMode.HorizontalTopBottom);
+
+    [Theory]
+    [InlineData("To")]
+    [InlineData("AVo")]
+    [InlineData("office fi AV")]
+    [InlineData("o\u0301 To AV\u0308")]
+    public void Layout_RightToLeftOverride_MatchesHarfBuzzAdvance(string text)
+    {
+        string fontFile = TestFonts.OpenSansFile;
+        using Blob blob = Blob.FromFile(fontFile);
+        using HBFace face = new(blob, 0);
+        using HBFont hbFont = new(face);
+        hbFont.SetFunctionsOpenType();
+
+        // At the em size and 72 DPI, one layout unit is one font design unit.
+        int shapingSize = (int)face.UnitsPerEm;
+        hbFont.SetScale(shapingSize, shapingSize);
+
+        using HBBuffer buffer = new();
+        buffer.AddUtf16(text);
+        buffer.Direction = Direction.RightToLeft;
+        buffer.GuessSegmentProperties();
+        hbFont.Shape(buffer);
+
+        int expected = 0;
+        foreach (GlyphPosition position in buffer.GetGlyphPositionSpan())
+        {
+            expected += position.XAdvance;
+        }
+
+        // U+202E forces the right-to-left direction on the text up to U+202C.
+        Font font = new FontCollection().Add(fontFile).CreateFont(shapingSize);
+        TextOptions options = new(font) { Dpi = 72 };
+        FontRectangle actual = TextMeasurer.MeasureAdvance("\u202E" + text + "\u202C", options);
+
+        // Layout sums the advances as single-precision values, so the total can
+        // differ from the integer sum by a rounding error.
+        Assert.Equal(expected, actual.Width, 0.01F);
+    }
+
     /// <summary>
     /// Verifies one font run used by the browser tracking fixture against HarfBuzz directly.
     /// </summary>
