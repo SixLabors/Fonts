@@ -19,7 +19,8 @@ public static partial class Generator
     /// <summary>
     /// Matches one row of the Arabic presentation-form table.
     /// </summary>
-    [GeneratedRegex(@"\{\s*0x(?<initial>[0-9A-F]+)u,\s*0x(?<medial>[0-9A-F]+)u,\s*0x(?<final>[0-9A-F]+)u,\s*0x(?<isolated>[0-9A-F]+)u\s*\},\s*/\*\s*U\+(?<codePoint>[0-9A-F]+)\s*(?<name>.*?)\s*\*/")]
+    [GeneratedRegex(
+        @"\{\s*0x(?<initial>[0-9A-F]+)u,\s*0x(?<medial>[0-9A-F]+)u,\s*0x(?<final>[0-9A-F]+)u,\s*0x(?<isolated>[0-9A-F]+)u\s*\},\s*/\*\s*U\+(?<codePoint>[0-9A-F]+)\s*(?<name>.*?)\s*\*/")]
     private static partial Regex ArabicPresentationFormRegex();
 
     /// <summary>
@@ -52,8 +53,13 @@ public static partial class Generator
     {
         string source = File.ReadAllText(GetReferenceSourcePath("hb-ot-shaper-arabic-table.hh"));
         List<(ushort CodePoint, ushort Initial, ushort Medial, ushort Final, ushort Isolated, string Name)> forms = ReadArabicPresentationForms(source);
-        List<(ushort First, ushort Second, ushort Third, ushort Ligature, string Name)> threeCharacterLigatures = ReadArabicLigatures(source, "ligature_3_table", 2);
-        List<(ushort First, ushort Second, ushort Third, ushort Ligature, string Name)> twoCharacterLigatures = ReadArabicLigatures(source, "ligature_table", 1);
+
+        List<(ushort First, ushort Second, ushort Third, ushort Ligature, string Name)> threeCharacterLigatures =
+            ReadArabicLigatures(source, "ligature_3_table", 2);
+
+        List<(ushort First, ushort Second, ushort Third, ushort Ligature, string Name)> twoCharacterLigatures =
+            ReadArabicLigatures(source, "ligature_table", 1);
+
         List<(ushort First, ushort Second, ushort Third, ushort Ligature, string Name)> markLigatures = ReadArabicLigatures(source, "ligature_mark_table", 1);
 
         using FileStream fileStream = GetStreamWriter("ArabicFallbackData.Generated.cs");
@@ -150,7 +156,8 @@ public static partial class Generator
     /// </summary>
     /// <param name="source">The source table text.</param>
     /// <returns>The presentation-form rows in character order.</returns>
-    private static List<(ushort CodePoint, ushort Initial, ushort Medial, ushort Final, ushort Isolated, string Name)> ReadArabicPresentationForms(string source)
+    private static List<(ushort CodePoint, ushort Initial, ushort Medial, ushort Final, ushort Isolated, string Name)> ReadArabicPresentationForms(
+        string source)
     {
         List<(ushort CodePoint, ushort Initial, ushort Medial, ushort Final, ushort Isolated, string Name)> forms = [];
         foreach (Match match in ArabicPresentationFormRegex().Matches(source))
@@ -180,7 +187,10 @@ public static partial class Generator
     /// <param name="tableName">The table name.</param>
     /// <param name="componentCount">The number of characters following the first.</param>
     /// <returns>The ligature entries in source order.</returns>
-    private static List<(ushort First, ushort Second, ushort Third, ushort Ligature, string Name)> ReadArabicLigatures(string source, string tableName, int componentCount)
+    private static List<(ushort First, ushort Second, ushort Third, ushort Ligature, string Name)> ReadArabicLigatures(
+        string source,
+        string tableName,
+        int componentCount)
     {
         int tableNameIndex = source.IndexOf($"{tableName}[]", StringComparison.Ordinal);
         int tableStart = tableNameIndex >= 0 ? source.IndexOf('{', tableNameIndex) : -1;
@@ -235,7 +245,9 @@ public static partial class Generator
     /// </summary>
     /// <param name="writer">The output writer.</param>
     /// <param name="forms">The rows to write.</param>
-    private static void WriteArabicPresentationForms(StreamWriter writer, List<(ushort CodePoint, ushort Initial, ushort Medial, ushort Final, ushort Isolated, string Name)> forms)
+    private static void WriteArabicPresentationForms(
+        StreamWriter writer,
+        List<(ushort CodePoint, ushort Initial, ushort Medial, ushort Final, ushort Isolated, string Name)> forms)
     {
         writer.WriteLine("        /// <summary>");
         writer.WriteLine("        /// The Arabic character rows in initial, medial, final, and isolated order.");
@@ -261,7 +273,12 @@ public static partial class Generator
     /// <param name="label">The human-readable table label.</param>
     /// <param name="ligatures">The entries to write.</param>
     /// <param name="includeThird">Whether each entry has a third character.</param>
-    private static void WriteArabicLigatures(StreamWriter writer, string propertyName, string label, List<(ushort First, ushort Second, ushort Third, ushort Ligature, string Name)> ligatures, bool includeThird)
+    private static void WriteArabicLigatures(
+        StreamWriter writer,
+        string propertyName,
+        string label,
+        List<(ushort First, ushort Second, ushort Third, ushort Ligature, string Name)> ligatures,
+        bool includeThird)
     {
         writer.WriteLine("        /// <summary>");
         writer.WriteLine($"        /// The {label} required ligatures.");

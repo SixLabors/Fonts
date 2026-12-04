@@ -165,7 +165,10 @@ public static partial class Generator
     /// <param name="writer">The output writer.</param>
     /// <param name="propertyName">The generated property name.</param>
     /// <param name="mappings">The mappings to write.</param>
-    private static void WriteArabicLegacyMappings(StreamWriter writer, string propertyName, List<(ushort CodePoint, ushort MappedCodePoint, string Name)> mappings)
+    private static void WriteArabicLegacyMappings(
+        StreamWriter writer,
+        string propertyName,
+        List<(ushort CodePoint, ushort MappedCodePoint, string Name)> mappings)
     {
         string label = propertyName[..(propertyName.Length - "Mappings".Length)].ToLowerInvariant();
 

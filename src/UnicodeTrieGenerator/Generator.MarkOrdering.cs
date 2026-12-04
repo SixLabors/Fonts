@@ -323,7 +323,11 @@ public static partial class Generator
     /// <param name="overrides">The characters resolved ahead of the table.</param>
     /// <param name="modifierMarks">The Arabic modifier combining marks.</param>
     /// <param name="names">The standard's name for each emitted character.</param>
-    private static void WriteMarkOrderingData(MarkOrderingEntry[] entries, List<(int CodePoint, int Order)> overrides, List<int> modifierMarks, Dictionary<int, string> names)
+    private static void WriteMarkOrderingData(
+        MarkOrderingEntry[] entries,
+        List<(int CodePoint, int Order)> overrides,
+        List<int> modifierMarks,
+        Dictionary<int, string> names)
     {
         using FileStream fileStream = GetStreamWriter("MarkOrderingData.Generated.cs");
         using StreamWriter writer = new(fileStream);
@@ -421,7 +425,8 @@ public static partial class Generator
         writer.WriteLine("        /// Determines whether an Arabic mark modifies the combining mark that follows it.");
         writer.WriteLine("        /// </summary>");
         writer.WriteLine("        /// <param name=\"codePoint\">The code point to test.</param>");
-        writer.WriteLine("        /// <returns><see langword=\"true\"/> when the code point is a modifier combining mark; otherwise, <see langword=\"false\"/>.</returns>");
+        writer.WriteLine(
+            "        /// <returns><see langword=\"true\"/> when the code point is a modifier combining mark; otherwise, <see langword=\"false\"/>.</returns>");
         writer.WriteLine("        public static bool IsArabicModifierCombiningMark(uint codePoint)");
         writer.WriteLine("            => codePoint is");
         for (int i = 0; i < modifierMarks.Count; i++)

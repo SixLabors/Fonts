@@ -103,6 +103,15 @@ public class FontLoaderTests
     }
 
     [Fact]
+    public void LoadFont_WithAppleTrueSfntVersion()
+    {
+        Font font = TestFonts.GetFont(TestFonts.ZyconFile, 12);
+
+        Assert.True(font.TryGetGlyphs(new CodePoint(0x1F98E), ColorFontSupport.None, out Glyph? glyph));
+        Assert.Equal(5, glyph.Value.GlyphMetrics.GlyphId);
+    }
+
+    [Fact]
     public void LoadFont()
     {
         Font font = TestFonts.GetFont(TestFonts.SimpleFontFile, 12);

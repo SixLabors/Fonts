@@ -343,6 +343,11 @@ public static class TestFonts
 
     public static string NotoColorEmojiRegular => GetFullPath("NotoColorEmoji-Regular.ttf");
 
+    /// <summary>
+    /// Gets a variable font (from harfbuzz tests) that has the Apple 'true' sfnt version.
+    /// </summary>
+    public static string ZyconFile => GetFullPath("Zycon.ttf");
+
     public static string Arial => GetFullPath("arial.ttf");
 
     public static string Tahoma => GetFullPath("tahoma.ttf");
@@ -434,6 +439,8 @@ public static class TestFonts
         public static string Issue537Cff => GetFullPath("Issues/Issue537Cff.otf");
 
         public static string Issue560 => GetFullPath("Issues/Issue560.ttf");
+
+        public static string Issue579 => GetFullPath("Issues/Issue579.ttf");
     }
 
     /// <summary>
