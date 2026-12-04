@@ -43,7 +43,8 @@ internal partial class StreamFontMetrics
         PostTable post = reader.GetTable<PostTable>();
         ICffTable? cff =
             (reader.TryGetTable<Cff1Table>() ?? (ICffTable?)reader.TryGetTable<Cff2Table>())
-            ?? throw new InvalidFontFileException("Missing required CFF table.");
+            ?? throw new InvalidFontFileException(
+                "Missing required CFF table. Fonts without outlines, such as fonts with only bitmap glyphs, are not supported.");
 
         // TODO: VORG
         HorizontalMetricsTable htmx = reader.GetTable<HorizontalMetricsTable>();
@@ -113,6 +114,19 @@ internal partial class StreamFontMetrics
         return new StreamFontMetrics(tables, source, glyphVariationProcessor);
     }
 
+    /// <summary>
+    /// Creates the metrics for a glyph with a CFF outline.
+    /// A color glyph source replaces the outline when the font and <paramref name="colorSupport"/> permit it.
+    /// </summary>
+    /// <param name="codePoint">The code point that the glyph represents.</param>
+    /// <param name="glyphId">The glyph identifier.</param>
+    /// <param name="glyphType">The glyph type.</param>
+    /// <param name="textAttributes">The text attributes to apply to the glyph.</param>
+    /// <param name="textDecorations">The text decorations to apply to the glyph.</param>
+    /// <param name="colorSupport">The color font formats that the caller permits.</param>
+    /// <param name="isVerticalLayout">Whether the layout is vertical.</param>
+    /// <param name="palette">The color palette, or <see langword="null"/> for the default palette.</param>
+    /// <returns>The glyph metrics.</returns>
     private FontGlyphMetrics CreateCffGlyphMetrics(
         in CodePoint codePoint,
         ushort glyphId,

@@ -10,6 +10,10 @@ using SixLabors.Fonts.Tables.Woff;
 
 namespace SixLabors.Fonts;
 
+/// <summary>
+/// Reads the table directory of a font and loads the font tables on request.
+/// The reader supports OpenType, WOFF 1 and WOFF 2 containers.
+/// </summary>
 internal sealed class FontReader : IDisposable
 {
     private readonly Stream stream;
@@ -57,7 +61,7 @@ internal sealed class FontReader : IDisposable
             // UInt32 | privOffset     | Offset to private data block, from beginning of WOFF file.
             // UInt32 | privLength     | Length of private data block.
             uint flavor = reader.ReadUInt32();
-            this.OutlineType = (OutlineType)flavor;
+            this.OutlineType = GetOutlineType(flavor);
             uint length = reader.ReadUInt32();
             tableCount = reader.ReadUInt16();
             ushort reserved = reader.ReadUInt16();
@@ -78,7 +82,7 @@ internal sealed class FontReader : IDisposable
             this.TableFormat = TableFormat.Woff2;
 
             uint flavor = reader.ReadUInt32();
-            this.OutlineType = (OutlineType)flavor;
+            this.OutlineType = GetOutlineType(flavor);
             uint length = reader.ReadUInt32();
             tableCount = reader.ReadUInt16();
             ushort reserved = reader.ReadUInt16();
@@ -112,7 +116,7 @@ internal sealed class FontReader : IDisposable
             // This is a standard *.otf file (this is named the Offset Table).
             this.TableFormat = TableFormat.Otf;
 
-            this.OutlineType = (OutlineType)version;
+            this.OutlineType = GetOutlineType(version);
             tableCount = reader.ReadUInt16();
             ushort searchRange = reader.ReadUInt16();
             ushort entrySelector = reader.ReadUInt16();
@@ -130,19 +134,51 @@ internal sealed class FontReader : IDisposable
         this.Headers = new ReadOnlyDictionary<string, TableHeader>(headers);
     }
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="FontReader"/> class with the default table loader.
+    /// </summary>
+    /// <param name="stream">The stream that contains the font.</param>
     public FontReader(Stream stream)
         : this(stream, TableLoader.Default)
     {
     }
 
+    /// <summary>
+    /// Gets the container format of the font.
+    /// </summary>
     public TableFormat TableFormat { get; }
 
+    /// <summary>
+    /// Gets the table directory entries, with the table tag as the key.
+    /// </summary>
     public IReadOnlyDictionary<string, TableHeader> Headers { get; }
 
+    /// <summary>
+    /// Gets a value indicating whether the container stores compressed table data.
+    /// </summary>
     public bool CompressedTableData { get; }
 
+    /// <summary>
+    /// Gets the outline type that the font header selects.
+    /// </summary>
     public OutlineType OutlineType { get; }
 
+    /// <summary>
+    /// Gets the outline type that the sfnt version of a font selects.
+    /// </summary>
+    /// <param name="sfntVersion">The sfnt version from the font header, or the flavor from a WOFF header.</param>
+    /// <returns>The outline type.</returns>
+    private static OutlineType GetOutlineType(uint sfntVersion)
+
+        // The Apple TrueType specification also permits the tag 'true' for fonts with TrueType outlines.
+        // https://developer.apple.com/fonts/TrueType-Reference-Manual/RM06/Chap6.html
+        => sfntVersion == 0x74727565 ? OutlineType.TrueType : (OutlineType)sfntVersion;
+
+    /// <summary>
+    /// Loads the requested table. A second request for the same table type returns the loaded instance.
+    /// </summary>
+    /// <typeparam name="TTableType">The table type.</typeparam>
+    /// <returns>The table, or <see langword="null"/> when the font does not contain the table.</returns>
     public TTableType? TryGetTable<TTableType>()
         where TTableType : Table
     {
@@ -163,6 +199,12 @@ internal sealed class FontReader : IDisposable
         return (TTableType)table;
     }
 
+    /// <summary>
+    /// Loads the requested table. The font must contain the table.
+    /// </summary>
+    /// <typeparam name="TTableType">The table type.</typeparam>
+    /// <returns>The table.</returns>
+    /// <exception cref="MissingFontTableException">Thrown when the font does not contain the table.</exception>
     public TTableType GetTable<TTableType>()
       where TTableType : Table
     {
@@ -177,11 +219,22 @@ internal sealed class FontReader : IDisposable
         return tbl;
     }
 
+    /// <summary>
+    /// Gets the table directory entry for the given tag.
+    /// </summary>
+    /// <param name="tag">The table tag.</param>
+    /// <returns>The table directory entry, or <see langword="null"/> when the font does not contain the table.</returns>
     public TableHeader? GetHeader(string tag)
         => this.Headers.TryGetValue(tag, out TableHeader? header)
             ? header
             : null;
 
+    /// <summary>
+    /// Opens a reader at the start of the requested table. The font must contain the table.
+    /// </summary>
+    /// <param name="tableName">The tag of the requested table.</param>
+    /// <returns>The reader.</returns>
+    /// <exception cref="InvalidFontTableException">Thrown when the font does not contain the table.</exception>
     public BigEndianBinaryReader GetReaderAtTablePosition(string tableName)
     {
         if (!this.TryGetReaderAtTablePosition(tableName, out BigEndianBinaryReader? reader))
@@ -236,6 +289,12 @@ internal sealed class FontReader : IDisposable
         return reader is not null;
     }
 
+    /// <summary>
+    /// Reads the raw bytes of the requested table.
+    /// </summary>
+    /// <param name="tag">The table tag.</param>
+    /// <param name="table">The table bytes on success.</param>
+    /// <returns>Whether the table directory contains the requested table.</returns>
     public bool TryGetTableData(Tag tag, out ReadOnlyMemory<byte> table)
     {
         if (!this.TryGetReaderAtTablePosition(tag.ToString(), out BigEndianBinaryReader? reader, out TableHeader? header))
@@ -252,6 +311,7 @@ internal sealed class FontReader : IDisposable
         return true;
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (this.isDisposed)
