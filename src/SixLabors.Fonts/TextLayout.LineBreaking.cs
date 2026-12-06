@@ -54,14 +54,7 @@ internal static partial class TextLayout
         int codePointIndex = 0;
         int glyphSearchBidiRunIndex = -1;
         int glyphSearchIndex = 0;
-
-        // The line holds one entry per source code point (plus generated placeholders), so the UTF-16 length is a
-        // bound that avoids growing the list by doubling, with its copies of every entry, for nearly every line. A word
-        // segment holds at least one character and most hold several; half the length is enough for typical text, and
-        // the list still grows when a text has more segments.
-        TextLine textLine = new(text.Length);
         int stringIndex = 0;
-        List<WordSegmentRun> wordSegments = new((text.Length / 2) + 1);
         List<GlyphLayoutData> hyphenationMarkers = [];
         CodePoint? hyphenationMarkerCodePoint = GetHyphenationMarkerCodePoint(options);
 
@@ -77,14 +70,25 @@ internal static partial class TextLayout
         // former per-source-position collections, and renting it instead would
         // require a disposal contract the retained result does not have.
         PositionedGlyphMetrics[] glyphStorage = new PositionedGlyphMetrics[shapedText.GlyphCount];
+        int lineCapacity = 0;
+        int previousSourceOffset = -1;
         for (int i = 0; i < shapedText.GlyphCount; i++)
         {
             ref readonly ShapedGlyphInfo info = ref shapedText.Infos[i];
             if (info.IsPlaceholder)
             {
-                // Placeholder records materialize generated metrics when their
-                // entries are added below; their storage slots are never sliced.
+                // Each placeholder needs its own line entry, even when it shares a source offset.
+                // Its metrics are generated below, so its storage slot is never sliced.
+                lineCapacity++;
                 continue;
+            }
+
+            // The glyphs for a source position share one line entry, even when shaping expands
+            // that position into multiple glyphs. Count them together in the retained stream.
+            if (info.CodePointIndex != previousSourceOffset)
+            {
+                lineCapacity++;
+                previousSourceOffset = info.CodePointIndex;
             }
 
             ShapedTextRun run = shapedText.Runs[info.RunIndex];
@@ -127,10 +131,19 @@ internal static partial class TextLayout
             glyphStorage[i] = new(glyphMetrics, advanceWidth, advanceHeight, position.Offset, run.TextRun);
         }
 
-        // Word-boundary segments are prepared with the logical line, while grapheme
-        // and codepoint enumeration still own shaping data creation.
+        TextLine textLine = new(lineCapacity);
+
         SpanWordEnumerator wordEnumerator = new(text);
-        while (wordEnumerator.MoveNext())
+        bool hasWordSegment = wordEnumerator.MoveNext();
+
+        // Count the first segment exactly. Estimate one segment per two remaining UTF-16
+        // units for typical text, and limit the initial array to 1 KiB of 16-byte entries.
+        // Denser inputs can grow the list as their segments are discovered.
+        int remainingLength = text.Length - wordEnumerator.Current.Utf16Length;
+        int wordSegmentCapacity = hasWordSegment ? Math.Min(1 + (remainingLength / 2), 64) : 0;
+        List<WordSegmentRun> wordSegments = new(wordSegmentCapacity);
+
+        while (hasWordSegment)
         {
             WordSegment wordSegment = wordEnumerator.Current;
             int wordSegmentGraphemeStart = graphemeIndex;
@@ -517,6 +530,8 @@ internal static partial class TextLayout
                 graphemeIndex,
                 wordSegment.Utf16Offset,
                 wordSegment.Utf16Offset + wordSegment.Utf16Length));
+
+            hasWordSegment = wordEnumerator.MoveNext();
         }
 
         // Placeholders do not consume source text. A placeholder inserted at
