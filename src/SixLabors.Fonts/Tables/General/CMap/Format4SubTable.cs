@@ -47,44 +47,60 @@ internal sealed class Format4SubTable : CMapSubTable
     public override bool TryGetGlyphId(CodePoint codePoint, out ushort glyphId)
     {
         int charAsInt = codePoint.Value;
+        Segment[] segments = this.Segments;
 
-        for (int i = 0; i < this.Segments.Length; i++)
+        // The specification sorts the segments by end code, so a binary search finds
+        // the segment that holds the character code. A code after the end of a
+        // segment is in a later segment. A code before the start is in an earlier
+        // segment or in no segment.
+        int min = 0;
+        int max = segments.Length - 1;
+        while (min <= max)
         {
-            ref Segment seg = ref this.Segments[i];
-
-            if (seg.End >= charAsInt && seg.Start <= charAsInt)
+            int mid = (min + max) >>> 1;
+            ref Segment seg = ref segments[mid];
+            if (charAsInt > seg.End)
             {
-                int gid;
-                if (seg.Offset == 0)
-                {
-                    gid = charAsInt + seg.Delta;
-                }
-                else
-                {
-                    long offset = (seg.Offset / 2) + (charAsInt - seg.Start);
-                    long idx = offset - this.Segments.Length + seg.Index;
-
-                    if (idx < 0 || idx >= this.GlyphIds.Length)
-                    {
-                        glyphId = 0;
-                        return false;
-                    }
-
-                    // A zero in the array is the missing glyph; the delta applies
-                    // only to the other values.
-                    gid = this.GlyphIds[idx];
-                    if (gid == 0)
-                    {
-                        glyphId = 0;
-                        return false;
-                    }
-
-                    gid += seg.Delta;
-                }
-
-                glyphId = (ushort)(gid & ushort.MaxValue);
-                return glyphId != 0;
+                min = mid + 1;
+                continue;
             }
+
+            if (charAsInt < seg.Start)
+            {
+                max = mid - 1;
+                continue;
+            }
+
+            int gid;
+            if (seg.Offset == 0)
+            {
+                gid = charAsInt + seg.Delta;
+            }
+            else
+            {
+                long offset = (seg.Offset / 2) + (charAsInt - seg.Start);
+                long idx = offset - segments.Length + seg.Index;
+
+                if (idx < 0 || idx >= this.GlyphIds.Length)
+                {
+                    glyphId = 0;
+                    return false;
+                }
+
+                // A zero in the array is the missing glyph; the delta applies
+                // only to the other values.
+                gid = this.GlyphIds[idx];
+                if (gid == 0)
+                {
+                    glyphId = 0;
+                    return false;
+                }
+
+                gid += seg.Delta;
+            }
+
+            glyphId = (ushort)(gid & ushort.MaxValue);
+            return glyphId != 0;
         }
 
         glyphId = 0;

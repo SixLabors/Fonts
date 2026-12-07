@@ -26,7 +26,7 @@ internal static class ScriptItemizer
     public static ShapePlan PlanRun(FontMetrics fontMetrics, ShapingBuffer buffer, ShapingRun run, int index)
     {
         ShapePlan shapePlan = buffer.GetOrCreatePlan(run.Script, default, fontMetrics, run.Culture, run.FeatureTags, false);
-        shapePlan.Shaper.Plan(fontMetrics, buffer, index, buffer.SpanEnd - index, run.IsVertical);
+        shapePlan.Shaper.Plan(buffer, index, buffer.SpanEnd - index, run.IsVertical);
 
         // The stage actions can change the span length even without lookups.
         List<ShapePlanStageGroup<GSub.LookupTable>> groups = shapePlan.GetOrBuildGSubStageGroups();

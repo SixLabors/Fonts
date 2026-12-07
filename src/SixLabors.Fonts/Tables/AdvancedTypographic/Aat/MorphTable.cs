@@ -42,8 +42,8 @@ internal abstract class MorphTable : Table
         ShapePlan plan = buffer.GetOrCreatePlan(run.Script, default, fontMetrics, run.Culture, run.FeatureTags, true);
         int index = buffer.SpanStart;
         int count = buffer.SpanEnd - index;
-        bool rtl = buffer[index].Direction == TextDirection.RightToLeft;
-        plan.Shaper.Plan(fontMetrics, buffer, index, count, run.IsVertical);
+        bool rtl = buffer.ShapingDirection == TextDirection.RightToLeft;
+        plan.Shaper.Plan(buffer, index, count, run.IsVertical);
 
         count = buffer.SpanEnd - index;
         if (count == 0)

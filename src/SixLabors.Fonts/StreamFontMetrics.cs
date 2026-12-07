@@ -587,52 +587,32 @@ internal partial class StreamFontMetrics : FontMetrics
                 // Calculate the legacy kerning bound from the active span's end index.
                 int maxCount = AdvancedTypographicUtils.GetMaxAllowableShapingCollectionCount(buffer.SpanEnd);
                 int end = Math.Min(buffer.SpanEnd - 1, maxCount);
-                if (buffer.HorizontalScriptDirection == ScriptHorizontalDirection.LeftToRight)
+
+                // A legacy kerning pair is two glyphs with only marks and hidden
+                // glyphs between them, as in HarfBuzz. The span is in shaping order,
+                // so each pair is in the order that the font kerns.
+                int left = buffer.SpanStart;
+                while (left < end)
                 {
-                    // Forced right-to-left text keeps the glyph order within each
-                    // grapheme. Across graphemes, the later grapheme draws first.
-                    // Keep the first and last non-mark glyphs to find each pair
-                    // in drawing order while leaving the buffer in input order.
-                    int first = -1;
-                    int last = -1;
-                    int precedingFirst = -1;
-                    for (int index = buffer.SpanStart; index <= end; index++)
+                    int right = left + 1;
+                    while (right <= end)
                     {
-                        ref GlyphShapingData glyph = ref buffer[index];
-                        if (glyph.IsHidden || glyph.IsDefaultIgnorable || CodePoint.IsMark(glyph.CodePoint))
+                        ref GlyphShapingData glyph = ref buffer[right];
+                        if (!glyph.IsHidden && !glyph.IsDefaultIgnorable && !AdvancedTypographicUtils.IsMarkGlyph(this, glyph.GlyphId, ref glyph))
                         {
-                            continue;
+                            break;
                         }
 
-                        if (first < 0 || glyph.GraphemeIndex != buffer[first].GraphemeIndex)
-                        {
-                            if (precedingFirst >= 0)
-                            {
-                                kern.UpdatePositions(this, buffer, last, precedingFirst);
-                            }
-
-                            precedingFirst = first;
-                            first = index;
-                        }
-                        else
-                        {
-                            kern.UpdatePositions(this, buffer, last, index);
-                        }
-
-                        last = index;
+                        right++;
                     }
 
-                    if (precedingFirst >= 0)
+                    if (right > end)
                     {
-                        kern.UpdatePositions(this, buffer, last, precedingFirst);
+                        break;
                     }
-                }
-                else
-                {
-                    for (int index = buffer.SpanStart; index < end; index++)
-                    {
-                        kern.UpdatePositions(this, buffer, index, index + 1);
-                    }
+
+                    kern.UpdatePositions(this, buffer, left, right);
+                    left = right;
                 }
             }
         }

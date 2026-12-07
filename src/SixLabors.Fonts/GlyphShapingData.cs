@@ -158,6 +158,7 @@ internal struct GlyphShapingData
     public GlyphShapingData(ushort textRunIndex)
     {
         this.TextRunIndex = textRunIndex;
+        this.FontIndex = textRunIndex;
         this.RegisteredFeatureMask = ShapePlanFeatures.GlobalFeatureMask;
         this.FeatureMask = ShapePlanFeatures.GlobalFeatureMask;
     }
@@ -177,7 +178,7 @@ internal struct GlyphShapingData
         this.CodePointCount = data.CodePointCount;
         this.Direction = data.Direction;
         this.TextRunIndex = data.TextRunIndex;
-        this.FallbackFontIndex = data.FallbackFontIndex;
+        this.FontIndex = data.FontIndex;
         this.LigatureId = data.LigatureId;
         this.IsLigated = data.IsLigated;
         this.LigatureComponent = data.LigatureComponent;
@@ -286,7 +287,7 @@ internal struct GlyphShapingData
     public int CodePointCount { get; set; } = 1;
 
     /// <summary>
-    /// Gets or sets the text direction.
+    /// Gets or sets the resolved direction of the glyph's bidi run.
     /// </summary>
     public TextDirection Direction
     {
@@ -302,10 +303,10 @@ internal struct GlyphShapingData
     public ushort TextRunIndex { get; set; }
 
     /// <summary>
-    /// Gets or sets the one-based index into the fallback font list.
-    /// Zero selects the font of the text run.
+    /// Gets or sets the index of the font of this glyph in the font list of the buffer.
+    /// The value equals <see cref="TextRunIndex"/> unless the glyph uses a fallback font.
     /// </summary>
-    public int FallbackFontIndex { get; set; }
+    public int FontIndex { get; set; }
 
     /// <summary>
     /// Gets or sets the id of any ligature this glyph is a member of. Zero means the

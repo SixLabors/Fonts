@@ -48,11 +48,6 @@ internal class HebrewShaper : DefaultShaper
     ];
 
     /// <summary>
-    /// The font metrics used for glyph lookups during composition.
-    /// </summary>
-    private readonly FontMetrics fontMetrics;
-
-    /// <summary>
     /// Whether the font has GSUB features for Hebrew.
     /// </summary>
     private readonly bool hasGsub;
@@ -62,12 +57,10 @@ internal class HebrewShaper : DefaultShaper
     /// </summary>
     /// <param name="script">The script classification.</param>
     /// <param name="textOptions">The text options.</param>
-    /// <param name="fontMetrics">The font metrics for glyph lookups.</param>
     /// <param name="hasGsub">Whether the font has GSUB features for Hebrew.</param>
-    public HebrewShaper(ScriptClass script, TextOptions textOptions, FontMetrics fontMetrics, bool hasGsub)
+    public HebrewShaper(ScriptClass script, TextOptions textOptions, bool hasGsub)
         : base(script, MarkZeroingMode.PostGpos, textOptions)
     {
-        this.fontMetrics = fontMetrics;
         this.hasGsub = hasGsub;
     }
 
@@ -90,7 +83,7 @@ internal class HebrewShaper : DefaultShaper
         // Only applied when the font lacks GSUB features (proxy for lacking GPOS mark).
         if (!this.hasGsub)
         {
-            ComposeHebrewForms(buffer, this.fontMetrics, index, count);
+            ComposeHebrewForms(buffer, index, count);
         }
     }
 
@@ -136,10 +129,9 @@ internal class HebrewShaper : DefaultShaper
     /// This is a fallback for legacy fonts that lack GPOS mark-to-base positioning.
     /// </summary>
     /// <param name="buffer">The glyph substitution buffer.</param>
-    /// <param name="fontMetrics">The font metrics for glyph lookups.</param>
     /// <param name="index">The zero-based start index.</param>
     /// <param name="count">The number of elements to process.</param>
-    private static void ComposeHebrewForms(ShapingBuffer buffer, FontMetrics fontMetrics, int index, int count)
+    private static void ComposeHebrewForms(ShapingBuffer buffer, int index, int count)
     {
         int end = index + count;
         for (int i = index + 1; i < end; i++)
@@ -148,7 +140,7 @@ internal class HebrewShaper : DefaultShaper
             int b = buffer[i].CodePoint.Value;
 
             int composed = TryCompose(a, b);
-            if (composed != 0 && fontMetrics.TryGetGlyphId(new CodePoint(composed), out ushort composedGlyphId))
+            if (composed != 0 && buffer.TryGetGlyphId(new CodePoint(composed), out ushort composedGlyphId))
             {
                 // Replace the two glyphs with the composed form.
                 buffer.Replace(i - 1, 2, composedGlyphId, KnownFeatureTags.GlyphCompositionDecomposition);

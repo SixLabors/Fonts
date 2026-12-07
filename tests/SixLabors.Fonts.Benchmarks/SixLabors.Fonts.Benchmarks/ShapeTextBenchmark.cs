@@ -269,3 +269,46 @@ public class ShapeTextBenchmark : IDisposable
         return Path.Combine(directory.FullName, relativePath);
     }
 }
+
+/* Results 05.12.2026
+BenchmarkDotNet v0.15.8, Windows 11 (10.0.26300.10075)
+AMD RYZEN AI MAX+ 395 w/ Radeon 8060S 3.00GHz, 1 CPU, 32 logical and 16 physical cores
+.NET SDK 11.0.100
+  [Host]     : .NET 10.0.15 (10.0.15, 10.0.1526.53008), X64 RyuJIT x86-64-v4
+  Job-VBECGM : .NET 10.0.15 (10.0.15, 10.0.1526.53008), X64 RyuJIT x86-64-v4
+
+Runtime=.NET 10.0  Arguments=/p:DebugType=portable  IterationCount=15
+LaunchCount=3  WarmupCount=5
+
+| Method              | Scenario      | Mean        | Error     | StdDev      | Median      | Ratio | RatioSD | Allocated | Alloc Ratio |
+|-------------------- |-------------- |------------:|----------:|------------:|------------:|------:|--------:|----------:|------------:|
+| ShapeSixLaborsFonts | Latin         |  2,849.1 ns |  13.34 ns |    24.39 ns |  2,850.2 ns |  1.19 |    0.12 |         - |          NA |
+| ShapeHarfBuzz       | Latin         |  2,415.4 ns | 163.70 ns |   307.48 ns |  2,265.8 ns |  1.01 |    0.17 |         - |          NA |
+|                     |               |             |           |             |             |       |         |           |             |
+| ShapeSixLaborsFonts | Arabic        |  5,114.6 ns | 442.55 ns |   820.29 ns |  4,768.5 ns |  1.33 |    0.22 |         - |          NA |
+| ShapeHarfBuzz       | Arabic        |  3,851.5 ns |  93.75 ns |   171.44 ns |  3,798.7 ns |  1.00 |    0.06 |         - |          NA |
+|                     |               |             |           |             |             |       |         |           |             |
+| ShapeSixLaborsFonts | Hebrew        |  4,553.9 ns | 139.22 ns |   258.05 ns |  4,440.0 ns |  0.94 |    0.07 |         - |          NA |
+| ShapeHarfBuzz       | Hebrew        |  4,880.1 ns | 151.48 ns |   284.52 ns |  4,871.5 ns |  1.00 |    0.08 |         - |          NA |
+|                     |               |             |           |             |             |       |         |           |             |
+| ShapeSixLaborsFonts | Thai          |  4,332.7 ns | 115.34 ns |   219.44 ns |  4,312.4 ns |  1.05 |    0.11 |         - |          NA |
+| ShapeHarfBuzz       | Thai          |  4,173.3 ns | 258.21 ns |   478.60 ns |  4,032.3 ns |  1.01 |    0.15 |         - |          NA |
+|                     |               |             |           |             |             |       |         |           |             |
+| ShapeSixLaborsFonts | Hangul        |  1,163.1 ns |  36.26 ns |    65.39 ns |  1,158.9 ns |  2.01 |    0.13 |         - |          NA |
+| ShapeHarfBuzz       | Hangul        |    579.4 ns |   9.57 ns |    17.25 ns |    580.9 ns |  1.00 |    0.04 |         - |          NA |
+|                     |               |             |           |             |             |       |         |           |             |
+| ShapeSixLaborsFonts | Devanagari    |  8,107.5 ns | 182.50 ns |   338.28 ns |  8,124.0 ns |  0.85 |    0.05 |         - |          NA |
+| ShapeHarfBuzz       | Devanagari    |  9,503.6 ns | 178.58 ns |   331.00 ns |  9,472.5 ns |  1.00 |    0.05 |         - |          NA |
+|                     |               |             |           |             |             |       |         |           |             |
+| ShapeSixLaborsFonts | Khmer         |  4,566.3 ns | 100.55 ns |   178.73 ns |  4,592.9 ns |  1.12 |    0.10 |         - |          NA |
+| ShapeHarfBuzz       | Khmer         |  4,108.5 ns | 204.53 ns |   379.11 ns |  3,985.2 ns |  1.01 |    0.12 |         - |          NA |
+|                     |               |             |           |             |             |       |         |           |             |
+| ShapeSixLaborsFonts | Myanmar       | 25,318.7 ns | 565.34 ns | 1,004.89 ns | 25,448.5 ns |  1.09 |    0.05 |         - |          NA |
+| ShapeHarfBuzz       | Myanmar       | 23,272.5 ns | 299.30 ns |   569.46 ns | 23,373.5 ns |  1.00 |    0.03 |         - |          NA |
+|                     |               |             |           |             |             |       |         |           |             |
+| ShapeSixLaborsFonts | MyanmarZawgyi |    941.6 ns |  17.86 ns |    33.11 ns |    937.0 ns |  1.13 |    0.06 |         - |          NA |
+| ShapeHarfBuzz       | MyanmarZawgyi |    834.4 ns |  21.77 ns |    40.35 ns |    814.0 ns |  1.00 |    0.07 |         - |          NA |
+|                     |               |             |           |             |             |       |         |           |             |
+| ShapeSixLaborsFonts | Balinese      |  2,816.8 ns | 134.16 ns |   251.98 ns |  2,732.4 ns |  0.94 |    0.09 |         - |          NA |
+| ShapeHarfBuzz       | Balinese      |  3,017.3 ns |  65.99 ns |   125.56 ns |  2,963.9 ns |  1.00 |    0.06 |         - |          NA |
+*/

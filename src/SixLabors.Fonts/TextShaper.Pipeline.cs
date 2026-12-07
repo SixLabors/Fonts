@@ -131,7 +131,7 @@ public static partial class TextShaper
         try
         {
             ShapingBuffer shaped = ShapeCore(text, options, scratch, prebuiltRuns, false);
-            FinalizeDirectionalRuns(shaped, options.LayoutMode, scratch);
+            RecordBidiGlyphRanges(shaped, scratch);
             return new(ProjectShapedText(shaped, options.LayoutMode, scratch), scratch);
         }
         catch
@@ -256,10 +256,7 @@ public static partial class TextShaper
 
         shaped.SetTextRuns(textRuns);
         shaped.SetShapingLimits(codePointCount);
-        (ScriptHorizontalDirection? nativeDirection, OrderedDictionary<FontFamily, Font>? fallbackFonts, int graphemeCount) =
-            ReadShapingInput(text, options, textRuns, bidiRuns, bidiMap, shaped);
-
-        shaped.HorizontalScriptDirection = nativeDirection;
+        int graphemeCount = ReadShapingInput(text, options, textRuns, bidiRuns, bidiMap, shaped);
 
         if (usesDefaultTextRun)
         {
@@ -269,7 +266,7 @@ public static partial class TextShaper
         int runIndex = 0;
         int inputIndex = 0;
         ReadOnlySpan<(int End, ScriptItemizer.ShapingRun Run)> inputRuns = shaped.InputRuns;
-        bool hasFontOrRunBoundaries = fallbackFonts is not null || textRuns.Count > 1;
+        bool hasFontOrRunBoundaries = shaped.FontCount > 1;
         int glyphStart = 0;
         while (glyphStart < shaped.Count)
         {
@@ -278,6 +275,7 @@ public static partial class TextShaper
                 // Placeholders occupy a slot outside the source run counts.
                 shaped.SeedPlaceholderMetrics(glyphStart);
                 glyphStart++;
+                shaped.AddShapedSpanEnd(glyphStart);
                 continue;
             }
 
@@ -288,10 +286,8 @@ public static partial class TextShaper
 
             (int inputEnd, ScriptItemizer.ShapingRun run) = inputRuns[runIndex];
             ushort textRunIndex = shaped[glyphStart].TextRunIndex;
-            int fontIndex = shaped[glyphStart].FallbackFontIndex;
-            Font font = fontIndex == 0
-                ? textRuns[textRunIndex].ResolvedFont
-                : fallbackFonts!.GetAt(fontIndex - 1).Value;
+            int fontIndex = shaped[glyphStart].FontIndex;
+            Font font = shaped.GetFont(fontIndex);
 
             // The run end counts original mapped glyphs. Add its remaining
             // length to the current index, which includes prior substitutions.
@@ -306,7 +302,7 @@ public static partial class TextShaper
                 while (glyphEnd < runEnd)
                 {
                     ref GlyphShapingData glyph = ref shaped[glyphEnd];
-                    if (glyph.IsPlaceholder || glyph.TextRunIndex != textRunIndex || glyph.FallbackFontIndex != fontIndex)
+                    if (glyph.IsPlaceholder || glyph.TextRunIndex != textRunIndex || glyph.FontIndex != fontIndex)
                     {
                         break;
                     }
@@ -319,7 +315,19 @@ public static partial class TextShaper
             shaped.SetSpan(glyphStart, glyphEnd);
             shaped.SetRole(ShapingBufferRole.Substitution);
             FontMetrics metrics = font.FontMetrics;
+            shaped.SpanFontMetrics = metrics;
             SubstituteBidiMirrors(metrics, shaped, glyphStart);
+
+            // A font holds its lookups in the horizontal direction of the script.
+            // When the resolved direction of the span is not that direction, shape
+            // the graphemes in reverse order, as HarfBuzz does. The lookups then
+            // see each pair and each sequence in the order that the font expects.
+            shaped.ShapingDirection = GetShapingDirection(shaped, run);
+            if (shaped.ShapingDirection != shaped[glyphStart].Direction)
+            {
+                shaped.LogicalToShapingOrder();
+            }
+
             ShapePlan plan = metrics.ApplySubstitution(shaped, run);
 
             int count = shaped.SpanEnd - glyphStart;
@@ -336,6 +344,17 @@ public static partial class TextShaper
                 }
 
                 plan.Shaper.PostprocessGlyphs(shaped, glyphStart, count);
+
+                // A right-to-left shaping order is the reverse of the visual order.
+                // Put the span in visual order, as HarfBuzz does at the end of a
+                // shape call. The readers of the buffer then put the spans of each
+                // bidi run in visual order and move no glyph record.
+                if (shaped.ShapingDirection == TextDirection.RightToLeft)
+                {
+                    shaped.ShapingToVisualOrder();
+                }
+
+                shaped.AddShapedSpanEnd(shaped.SpanEnd);
             }
 
             // Substitution can change the span length. Its current end is
@@ -351,13 +370,63 @@ public static partial class TextShaper
     }
 
     /// <summary>
-    /// Finalizes each resolved directional run into HarfBuzz visual glyph order and
-    /// records its contiguous range without copying or taking ownership of glyphs.
+    /// Gets the direction in which the font shapes the active span.
     /// </summary>
-    /// <param name="shaped">The positioned glyph buffer in logical run order.</param>
-    /// <param name="layoutMode">The shaping orientation used for the glyphs.</param>
-    /// <param name="scratch">The pooled state receiving run-range metadata.</param>
-    private static void FinalizeDirectionalRuns(ShapingBuffer shaped, LayoutMode layoutMode, ShapingScratch scratch)
+    /// <remarks>
+    /// The result is the horizontal direction of the script, as in HarfBuzz. A
+    /// right-to-left script in a left-to-right span keeps the left-to-right direction
+    /// when the span has decimal digits or regional indicators and no letters. A
+    /// vertical span and a script without a fixed direction keep the resolved direction.
+    /// </remarks>
+    /// <param name="shaped">The buffer with the active span set.</param>
+    /// <param name="run">The script and orientation of the span.</param>
+    /// <returns>The direction of the shaping order.</returns>
+    private static TextDirection GetShapingDirection(ShapingBuffer shaped, ScriptItemizer.ShapingRun run)
+    {
+        TextDirection direction = shaped[shaped.SpanStart].Direction;
+        if (run.IsVertical)
+        {
+            return direction;
+        }
+
+        switch (ScriptDirectionData.GetDirection(run.Script))
+        {
+            case ScriptHorizontalDirection.LeftToRight:
+                return TextDirection.LeftToRight;
+
+            case ScriptHorizontalDirection.Either:
+                return direction;
+        }
+
+        if (direction == TextDirection.RightToLeft)
+        {
+            return TextDirection.RightToLeft;
+        }
+
+        // Digits in a right-to-left script make a left-to-right run of that script.
+        // The font holds the lookups for such a run in left-to-right order.
+        bool hasNumber = false;
+        for (int i = shaped.SpanStart; i < shaped.SpanEnd; i++)
+        {
+            CodePoint codePoint = shaped[i].CodePoint;
+            if (CodePoint.IsLetter(codePoint))
+            {
+                return TextDirection.RightToLeft;
+            }
+
+            hasNumber |= CodePoint.IsDigit(codePoint)
+                || CodePoint.GetGraphemeClusterClass(codePoint) == GraphemeClusterClass.RegionalIndicator;
+        }
+
+        return hasNumber ? TextDirection.LeftToRight : TextDirection.RightToLeft;
+    }
+
+    /// <summary>
+    /// Records the contiguous glyph range of each resolved bidi run. No glyph moves.
+    /// </summary>
+    /// <param name="shaped">The positioned glyph buffer.</param>
+    /// <param name="scratch">The pooled state that receives the ranges.</param>
+    private static void RecordBidiGlyphRanges(ShapingBuffer shaped, ShapingScratch scratch)
     {
         int glyphIndex = 0;
         BidiRun[] bidiRuns = scratch.BidiRuns;
@@ -383,29 +452,6 @@ public static partial class TextShaper
 
             ShapedGlyphRange glyphRange = new(glyphStart, glyphIndex - glyphStart);
             scratch.SetBidiGlyphRange(runIndex, in glyphRange);
-
-            if ((bidiRun.Level & 1) == 0)
-            {
-                continue;
-            }
-
-            // Browsers copy the shaper's output sequentially because it is already
-            // in visual order for the directional run. Fonts shapes in
-            // logical storage, so apply the same proven finalization used by ShapeRun
-            // once per resolved run before projecting the contiguous arrays.
-            if (layoutMode.IsVertical() || shaped.HorizontalScriptDirection == ScriptHorizontalDirection.LeftToRight)
-            {
-                // Bottom-to-top and forced right-to-left runs with a
-                // left-to-right script keep glyph order inside each grapheme.
-                shaped.ReverseGraphemeRange(glyphStart, glyphIndex);
-            }
-            else
-            {
-                // Horizontal and mixed-vertical directional runs use HarfBuzz's
-                // complete backward stream order, including every positioned glyph
-                // emitted for one source position.
-                shaped.ReverseRange(glyphStart, glyphIndex);
-            }
         }
     }
 
@@ -461,73 +507,98 @@ public static partial class TextShaper
         Font? runFont = null;
         int runTextRunIndex = -1;
         BidiRun runBidiRun = default;
-        for (int i = 0; i < count; i++)
+
+        // Each span of the buffer is in visual order. Read the spans of each bidi
+        // run in visual order and write the glyphs in sequence, so that no glyph
+        // record moves here.
+        BidiRun[] bidiRuns = scratch.BidiRuns;
+        ShapedGlyphRange[] bidiGlyphRanges = scratch.BidiGlyphRanges;
+        int i = 0;
+        int rangeStart = 0;
+        for (int bidiRunIndex = 0; bidiRunIndex <= scratch.BidiRunCount; bidiRunIndex++)
         {
-            ref GlyphShapingData shaping = ref shaped[i];
-            ref ShapingBuffer.GlyphMetricsEntry entry = ref shaped.MetricsAt(i);
-            ref GlyphShapingPosition shapingPosition = ref shaped.PositionAt(i);
-            FontGlyphMetrics glyphMetrics = entry.Metrics;
-
-            // Placeholders carry a bidi run of their own, so they always cut a run.
-            BidiRun shapingBidiRun = shaping.IsPlaceholder
-                ? shaped.GetPlaceholderBidiRun(shaping.CodePointIndex)
-                : default;
-            if (entry.Font != runFont
-                || shaping.TextRunIndex != runTextRunIndex
-                || (shaping.IsPlaceholder && !shapingBidiRun.Equals(runBidiRun)))
+            // Placeholders at the end of the text follow the last run and belong to
+            // no run. They keep their buffer order.
+            int rangeEnd = count;
+            bool rightToLeft = false;
+            if (bidiRunIndex < scratch.BidiRunCount)
             {
-                runFont = entry.Font;
-                runTextRunIndex = shaping.TextRunIndex;
-                runBidiRun = shapingBidiRun;
-
-                // The selected face supplies glyph metrics. The text run sets
-                // the size at which layout uses those metrics.
-                TextRun textRun = shaped.TextRuns[runTextRunIndex];
-                scratch.AddRun(new(entry.Font, textRun.ResolvedFont.Size, textRun, shapingBidiRun));
+                rangeEnd = bidiGlyphRanges[bidiRunIndex].End;
+                rightToLeft = (bidiRuns[bidiRunIndex].Level & 1) != 0;
             }
 
-            ShapedGlyphFlags flags = ShapedGlyphFlags.None;
-            if (shaping.IsPlaceholder)
+            ShapingBuffer.VisualOrderEnumerator glyphs = new(shaped, rangeStart, rangeEnd, rightToLeft);
+            rangeStart = rangeEnd;
+            while (glyphs.MoveNext(out int source))
             {
-                flags |= ShapedGlyphFlags.Placeholder;
+                ref GlyphShapingData shaping = ref shaped[source];
+                ref ShapingBuffer.GlyphMetricsEntry entry = ref shaped.MetricsAt(source);
+                ref GlyphShapingPosition shapingPosition = ref shaped.PositionAt(source);
+                FontGlyphMetrics glyphMetrics = entry.Metrics;
+
+                // Placeholders carry a bidi run of their own, so they always cut a run.
+                BidiRun shapingBidiRun = shaping.IsPlaceholder
+                    ? shaped.GetPlaceholderBidiRun(shaping.CodePointIndex)
+                    : default;
+                if (entry.Font != runFont
+                    || shaping.TextRunIndex != runTextRunIndex
+                    || (shaping.IsPlaceholder && !shapingBidiRun.Equals(runBidiRun)))
+                {
+                    runFont = entry.Font;
+                    runTextRunIndex = shaping.TextRunIndex;
+                    runBidiRun = shapingBidiRun;
+
+                    // The selected face supplies glyph metrics. The text run sets
+                    // the size at which layout uses those metrics.
+                    TextRun textRun = shaped.TextRuns[runTextRunIndex];
+                    scratch.AddRun(new(entry.Font, textRun.ResolvedFont.Size, textRun, shapingBidiRun));
+                }
+
+                ShapedGlyphFlags flags = ShapedGlyphFlags.None;
+                if (shaping.IsPlaceholder)
+                {
+                    flags |= ShapedGlyphFlags.Placeholder;
+                }
+
+                if (shaping.IsSubstituted)
+                {
+                    flags |= ShapedGlyphFlags.Substituted;
+                }
+
+                if (shaping.IsDecomposed)
+                {
+                    flags |= ShapedGlyphFlags.Decomposed;
+                }
+
+                if ((shaping.AppliedFeatureMask & verticalMask) != 0)
+                {
+                    flags |= ShapedGlyphFlags.VerticalSubstituted;
+                }
+
+                if (shaping.IsCursiveScript)
+                {
+                    // Layout needs the post-GSUB script classification only when it
+                    // applies tracking. Carry one bit through projection instead of
+                    // retaining the heavier itemization data.
+                    flags |= ShapedGlyphFlags.CursiveScript;
+                }
+
+                infos[i] = new(
+                    shaping.CodePointIndex,
+                    shaping.CodePoint,
+                    shaping.CodePointCount,
+                    glyphMetrics.GlyphId,
+                    (ushort)(scratch.RunCount - 1),
+                    flags);
+
+                positions[i] = new(
+                    entry.GetAdvanceWidth(in shapingPosition),
+                    entry.GetAdvanceHeight(in shapingPosition),
+                    new Vector2(shapingPosition.Bounds.X, shapingPosition.Bounds.Y),
+                    glyphMetrics.Offset);
+
+                i++;
             }
-
-            if (shaping.IsSubstituted)
-            {
-                flags |= ShapedGlyphFlags.Substituted;
-            }
-
-            if (shaping.IsDecomposed)
-            {
-                flags |= ShapedGlyphFlags.Decomposed;
-            }
-
-            if ((shaping.AppliedFeatureMask & verticalMask) != 0)
-            {
-                flags |= ShapedGlyphFlags.VerticalSubstituted;
-            }
-
-            if (shaping.IsCursiveScript)
-            {
-                // Layout needs the post-GSUB script classification only when it
-                // applies tracking. Carry one bit through projection instead of
-                // retaining the heavier itemization data.
-                flags |= ShapedGlyphFlags.CursiveScript;
-            }
-
-            infos[i] = new(
-                shaping.CodePointIndex,
-                shaping.CodePoint,
-                shaping.CodePointCount,
-                glyphMetrics.GlyphId,
-                (ushort)(scratch.RunCount - 1),
-                flags);
-
-            positions[i] = new(
-                entry.GetAdvanceWidth(in shapingPosition),
-                entry.GetAdvanceHeight(in shapingPosition),
-                new Vector2(shapingPosition.Bounds.X, shapingPosition.Bounds.Y),
-                glyphMetrics.Offset);
         }
 
         return new ShapedText(
@@ -631,48 +702,51 @@ public static partial class TextShaper
     /// <param name="buffer">The preshaped glyph buffer.</param>
     /// <param name="index">The entry for the current character.</param>
     /// <param name="next">The next character in the grapheme, if present.</param>
-    /// <param name="fallbackFonts">The font list in priority order. The method creates the list on first use.</param>
-    /// <param name="precedingFontIndex">The fallback font index of the preceding character in the grapheme, or zero.</param>
+    /// <param name="hasFallbackFonts">Whether the buffer has the configured fallback fonts. The method adds them on first use.</param>
+    /// <param name="precedingFontIndex">
+    /// The font index of the preceding character in the grapheme. The text run index if there is no such character.
+    /// </param>
     /// <param name="queried">Code points already sent to the resolver.</param>
     /// <param name="consumed">Receives whether the selected glyph includes the following character.</param>
     private static void ResolveFallbackGlyph(
         ShapingBuffer buffer,
         int index,
         CodePoint? next,
-        ref OrderedDictionary<FontFamily, Font>? fallbackFonts,
+        ref bool hasFallbackFonts,
         int precedingFontIndex,
         ref HashSet<int>? queried,
         ref bool consumed)
     {
         TextOptions options = buffer.TextOptions;
-        if (fallbackFonts is null)
+        if (!hasFallbackFonts)
         {
-            // Allocate the list only when a character needs a font search.
+            // Create the fonts only when a character needs a font search.
             // Keep configured fonts first. The resolver adds new fonts at the end.
+            hasFallbackFonts = true;
             IReadOnlyList<FontFamily> families = options.FallbackFontFamilies ?? [];
-            fallbackFonts = new(families.Count);
             for (int i = 0; i < families.Count; i++)
             {
-                FontFamily configuredFamily = families[i];
-                fallbackFonts.TryAdd(configuredFamily, new Font(configuredFamily, options.Font.Size, options.Font.RequestedStyle));
+                buffer.TryAddFallbackFont(families[i]);
             }
         }
 
+        // The font index of the text run is the text run index. Fallback fonts follow the text run fonts.
         ref GlyphShapingData glyph = ref buffer[index];
-        int preferredFontIndex = glyph.IsDefaultIgnorable ? precedingFontIndex : 0;
-        (int FontIndex, ushort GlyphId) baseMapping = default;
+        int runFontIndex = glyph.TextRunIndex;
+        int preferredFontIndex = glyph.IsDefaultIgnorable ? precedingFontIndex : runFontIndex;
+        (int FontIndex, ushort GlyphId) baseMapping = (runFontIndex, 0);
 
         // An invisible character can affect the glyph before it. Try that
         // glyph's font first so both characters can stay in one shaping span.
-        if (preferredFontIndex != 0 &&
-            TryMapFallbackGlyph(buffer, index, next, fallbackFonts, preferredFontIndex, precedingFontIndex, ref baseMapping, ref consumed))
+        if (preferredFontIndex != runFontIndex &&
+            TryMapFallbackGlyph(buffer, index, next, preferredFontIndex, precedingFontIndex, ref baseMapping, ref consumed))
         {
             return;
         }
 
-        for (int i = 1; i <= fallbackFonts.Count; i++)
+        for (int i = buffer.TextRuns.Count; i < buffer.FontCount; i++)
         {
-            if (i != preferredFontIndex && TryMapFallbackGlyph(buffer, index, next, fallbackFonts, i, precedingFontIndex, ref baseMapping, ref consumed))
+            if (i != preferredFontIndex && TryMapFallbackGlyph(buffer, index, next, i, precedingFontIndex, ref baseMapping, ref consumed))
             {
                 return;
             }
@@ -684,12 +758,10 @@ public static partial class TextShaper
             && options.FontFallbackResolver is IFontFallbackResolver resolver
             && (queried ??= []).Add(glyph.CodePoint.Value)
             && resolver.TryResolve(glyph.CodePoint, options.Font.Family, options.Font.RequestedStyle, options.Culture, out FontFamily family)
-            && !fallbackFonts.ContainsKey(family))
+            && buffer.TryAddFallbackFont(family))
         {
-            // Add new families at the end so later glyphs try them in order.
-            Font font = new(family, options.Font.Size, options.Font.RequestedStyle);
-            fallbackFonts.Add(family, font);
-            if (TryMapFallbackGlyph(buffer, index, next, fallbackFonts, fallbackFonts.Count, precedingFontIndex, ref baseMapping, ref consumed))
+            // The new font is at the end so later glyphs try the fonts in order.
+            if (TryMapFallbackGlyph(buffer, index, next, buffer.FontCount - 1, precedingFontIndex, ref baseMapping, ref consumed))
             {
                 return;
             }
@@ -698,10 +770,10 @@ public static partial class TextShaper
         // A text or emoji style can be unavailable in every font. Keep the
         // grapheme together if its preceding font maps the base. Otherwise
         // keep the original base glyph or use the first fallback that has one.
-        if (baseMapping.FontIndex != 0 && (baseMapping.FontIndex == precedingFontIndex || glyph.GlyphId == 0))
+        if (baseMapping.FontIndex != runFontIndex && (baseMapping.FontIndex == precedingFontIndex || glyph.GlyphId == 0))
         {
             buffer.SetGlyphId(index, baseMapping.GlyphId);
-            glyph.FallbackFontIndex = baseMapping.FontIndex;
+            glyph.FontIndex = baseMapping.FontIndex;
             consumed = false;
         }
     }
@@ -712,24 +784,26 @@ public static partial class TextShaper
     /// <param name="buffer">The preshaped glyph buffer.</param>
     /// <param name="index">The missing entry.</param>
     /// <param name="next">The next character in the grapheme, if present.</param>
-    /// <param name="fallbackFonts">The fallback font list in priority order.</param>
-    /// <param name="fontIndex">The one-based index of the candidate font.</param>
-    /// <param name="precedingFontIndex">The fallback font index of the preceding character in the grapheme, or zero.</param>
-    /// <param name="baseMapping">The base glyph to use if no font matches the presentation request.</param>
+    /// <param name="fontIndex">The font index of the candidate fallback font.</param>
+    /// <param name="precedingFontIndex">
+    /// The font index of the preceding character in the grapheme. The text run index if there is no such character.
+    /// </param>
+    /// <param name="baseMapping">
+    /// The base glyph to use if no font matches the presentation request. The font index is the text run index until a font maps the base.
+    /// </param>
     /// <param name="consumed">Receives whether a successful mapping includes the following character.</param>
     /// <returns>Whether the font was assigned.</returns>
     private static bool TryMapFallbackGlyph(
         ShapingBuffer buffer,
         int index,
         CodePoint? next,
-        OrderedDictionary<FontFamily, Font> fallbackFonts,
         int fontIndex,
         int precedingFontIndex,
         ref (int FontIndex, ushort GlyphId) baseMapping,
         ref bool consumed)
     {
         ref GlyphShapingData glyph = ref buffer[index];
-        FontMetrics metrics = fallbackFonts.GetAt(fontIndex - 1).Value.FontMetrics;
+        FontMetrics metrics = buffer.GetFont(fontIndex).FontMetrics;
         CodePoint? selector = GetVariationSelector(next, metrics);
 
         // Use the font's cmap cache here. The buffer's cache is useful when
@@ -743,7 +817,7 @@ public static partial class TextShaper
         {
             // Save the base glyph from the same grapheme's font when possible.
             // Keep the first mapping otherwise to avoid repeating the lookup.
-            if (baseMapping.FontIndex == 0 || fontIndex == precedingFontIndex)
+            if (baseMapping.FontIndex == glyph.TextRunIndex || fontIndex == precedingFontIndex)
             {
                 baseMapping = (fontIndex, glyphId);
             }
@@ -752,7 +826,7 @@ public static partial class TextShaper
         }
 
         buffer.SetGlyphId(index, glyphId);
-        glyph.FallbackFontIndex = fontIndex;
+        glyph.FontIndex = fontIndex;
         consumed = consumesNext;
         return true;
     }
@@ -811,8 +885,8 @@ public static partial class TextShaper
     /// <param name="bidiRuns">The resolved bidi runs.</param>
     /// <param name="bidiMap">The destination for the bidi run index of each character.</param>
     /// <param name="buffer">The buffer receiving the selected fonts, glyph IDs, and source runs.</param>
-    /// <returns>The native script direction, fallback fonts, and grapheme count.</returns>
-    private static (ScriptHorizontalDirection? Direction, OrderedDictionary<FontFamily, Font>? FallbackFonts, int GraphemeCount) ReadShapingInput(
+    /// <returns>The grapheme count.</returns>
+    private static int ReadShapingInput(
         ReadOnlySpan<char> text,
         TextOptions options,
         IReadOnlyList<TextRun> textRuns,
@@ -838,13 +912,8 @@ public static partial class TextShaper
         bool mixedVertical = options.LayoutMode.IsVerticalMixed();
         bool vertical = options.LayoutMode.IsVertical();
         bool hasFallback = options.FallbackFontFamilies?.Count > 0 || options.FontFallbackResolver is not null;
-        OrderedDictionary<FontFamily, Font>? fallbackFonts = null;
+        bool hasFallbackFonts = false;
         HashSet<int>? queried = null;
-        bool needsNativeDirection = options.TextBidiMode == TextBidiMode.Override
-            && options.TextDirection == TextDirection.RightToLeft
-            && options.LayoutMode.IsHorizontal();
-
-        ScriptHorizontalDirection? nativeDirection = null;
         ScriptItemizer.ShapingRun run = default;
         ScriptClass? scriptOverride = options.Script;
         FontMetrics metrics = options.Font.FontMetrics;
@@ -957,27 +1026,20 @@ public static partial class TextShaper
                     run = new(script, culture, featureTags, vertical);
                 }
 
-                if (needsNativeDirection &&
-                    (options.Script is not null || run.Script is not (ScriptClass.Common or ScriptClass.Inherited or ScriptClass.Unknown)))
-                {
-                    nativeDirection = ScriptDirectionData.GetDirection(options.Script ?? run.Script);
-                    needsNativeDirection = false;
-                }
-
                 int utf16Length = codePoint.Utf16SequenceLength;
                 graphemeOffset += utf16Length;
-                int selectorFontIndex = 0;
+                int fontIndex = textRunIndex;
                 ushort glyphId = 0;
                 bool skipSelector = consumed;
                 bool selectorUsesBaseFont = hasFallback && !firstInGrapheme && IsPresentationSelector(codePoint);
                 if (selectorUsesBaseFont && !skipSelector)
                 {
-                    selectorFontIndex = buffer[buffer.Count - 1].FallbackFontIndex;
-                    if (selectorFontIndex != 0)
+                    fontIndex = buffer[buffer.Count - 1].FontIndex;
+                    if (fontIndex != textRunIndex)
                     {
                         // The base glyph's fallback font supplies the selector if it
                         // maps one. Otherwise the base glyph already sets the presentation.
-                        FontMetrics precedingMetrics = fallbackFonts!.GetAt(selectorFontIndex - 1).Value.FontMetrics;
+                        FontMetrics precedingMetrics = buffer.GetFont(fontIndex).FontMetrics;
                         skipSelector = !precedingMetrics.TryGetGlyphId(codePoint, out glyphId);
                     }
                 }
@@ -999,7 +1061,7 @@ public static partial class TextShaper
                         ? CodePoint.DecodeFromUtf16At(grapheme, graphemeOffset)
                         : null;
 
-                    bool mapped = selectorFontIndex != 0 || buffer.TryGetGlyphId(metrics, codePoint, next, out glyphId, out consumed);
+                    bool mapped = fontIndex != textRunIndex || buffer.TryGetGlyphId(metrics, codePoint, next, out glyphId, out consumed);
 
                     // Every glyph in a cluster uses the source indices of the
                     // first glyph that was emitted. Selectors consumed by cmap
@@ -1018,8 +1080,8 @@ public static partial class TextShaper
                     if (hasFallback)
                     {
                         int index = buffer.Count - 1;
-                        buffer[index].FallbackFontIndex = selectorFontIndex;
-                        int precedingFontIndex = firstInGrapheme ? 0 : buffer[index - 1].FallbackFontIndex;
+                        buffer[index].FontIndex = fontIndex;
+                        int precedingFontIndex = firstInGrapheme ? textRunIndex : buffer[index - 1].FontIndex;
 
                         bool needsFallback;
                         if (buffer[index].IsDefaultIgnorable)
@@ -1028,8 +1090,8 @@ public static partial class TextShaper
                             // can stay with the font chosen for the preceding glyph.
                             // Keep a presentation selector with its base font even
                             // if cmap supplies glyph zero. A font change breaks the sequence.
-                            needsFallback = !selectorUsesBaseFont && fallbackFonts is not null
-                                && (!mapped || precedingFontIndex != 0);
+                            needsFallback = !selectorUsesBaseFont && hasFallbackFonts
+                                && (!mapped || precedingFontIndex != textRunIndex);
                             next = null;
                         }
                         else
@@ -1049,7 +1111,7 @@ public static partial class TextShaper
                         {
                             // Finish the font search before reading the selector.
                             // Only the selected mapping can consume that character.
-                            ResolveFallbackGlyph(buffer, index, next, ref fallbackFonts, precedingFontIndex, ref queried, ref consumed);
+                            ResolveFallbackGlyph(buffer, index, next, ref hasFallbackFonts, precedingFontIndex, ref queried, ref consumed);
                         }
                     }
                 }
@@ -1077,7 +1139,7 @@ public static partial class TextShaper
             }
         }
 
-        return (nativeDirection, fallbackFonts, graphemeCount);
+        return graphemeCount;
     }
 
     /// <summary>

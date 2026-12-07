@@ -557,7 +557,7 @@ internal class GPosTable : Table
         int currentIndex = index;
         int increment = 1;
         if (!buffer.TextOptions.LayoutMode.IsVertical()
-            && buffer[index].Direction == TextDirection.RightToLeft)
+            && buffer.ShapingDirection == TextDirection.RightToLeft)
         {
             currentIndex = end - 1;
             end = index - 1;
@@ -668,7 +668,7 @@ internal class GPosTable : Table
                         position.Bounds.Y += buffer.PositionAt(k).Bounds.Height;
                     }
                 }
-                else if (buffer[currentIndex].Direction == TextDirection.LeftToRight)
+                else if (buffer.ShapingDirection == TextDirection.LeftToRight)
                 {
                     for (int k = j; k < currentIndex; k++)
                     {

@@ -25,12 +25,11 @@ internal static class VowelConstraints
     /// characters it spans cannot begin another.
     /// </summary>
     /// <param name="buffer">The glyph shaping buffer.</param>
-    /// <param name="fontMetrics">The font metrics used to resolve the dotted circle.</param>
     /// <param name="script">The script the segment is written in.</param>
     /// <param name="index">The zero-based index of the first record.</param>
     /// <param name="count">The number of records.</param>
     /// <returns>The number of dotted circles placed.</returns>
-    public static int Insert(ShapingBuffer buffer, FontMetrics fontMetrics, ScriptClass script, int index, int count)
+    public static int Insert(ShapingBuffer buffer, ScriptClass script, int index, int count)
     {
         if (!buffer.HasVowelConstraintCandidates || !VowelConstraintData.IsConstrainedScript(script))
         {
@@ -39,7 +38,7 @@ internal static class VowelConstraints
 
         // The sequence is separated whether or not the font draws the circle;
         // a font without one renders the missing glyph in its place.
-        if (!fontMetrics.TryGetGlyphId(new CodePoint(DottedCircle), out ushort circleId))
+        if (!buffer.TryGetGlyphId(new CodePoint(DottedCircle), out ushort circleId))
         {
             circleId = 0;
         }
