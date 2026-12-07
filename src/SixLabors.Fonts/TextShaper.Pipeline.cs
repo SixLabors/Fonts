@@ -478,6 +478,14 @@ public static partial class TextShaper
             }
         }
 
+        // The font lookups read a segment in the horizontal direction of its script.
+        // Put each segment whose resolved direction is the opposite direction in
+        // shaping order, as substitution did.
+        if (shaped.HasOppositeShapingDirection)
+        {
+            shaped.LogicalToShapingOrder();
+        }
+
         // Update the positions of the glyphs in the completed buffer.
         // Each set of metrics is associated with single font and will only be updated
         // by that font so it's safe to use a single buffer.
@@ -516,7 +524,19 @@ public static partial class TextShaper
         for (int i = segments.Count - 1; i >= 0; i--)
         {
             (int index, int count, ScriptClass _, ShapePlan plan) = segments[i];
+            int unexpandedCount = shaped.Count;
             plan.Shaper.PostprocessGlyphs(shaped, index, count);
+
+            if (count > 0 && shaped[index].IsOppositeShapingDirection)
+            {
+                // The expansion changes the record count of the segment.
+                shaped.PositionedToLogicalOrder(index, index + count + shaped.Count - unexpandedCount);
+            }
+        }
+
+        if (segments.Count == 0 && shaped.HasOppositeShapingDirection)
+        {
+            shaped.PositionedToLogicalOrder();
         }
 
         HideDefaultIgnorables(shaped);
