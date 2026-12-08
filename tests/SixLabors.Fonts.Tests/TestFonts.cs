@@ -40,6 +40,8 @@ public static class TestFonts
 
     public static string SimpleFontFileWoff => GetFullPath("SixLaborsSampleAB.woff");
 
+    public static string Woff1OversizedTableLength => GetFullPath("Issues/Woff1OversizedTableLength.woff");
+
     public static string ArabicFontFile => GetFullPath("Dubai-Regular.ttf");
 
     public static string Anchor2FontFile => GetFullPath("DejaVuSans.ttf");
