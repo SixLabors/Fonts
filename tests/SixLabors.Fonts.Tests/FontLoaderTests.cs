@@ -139,6 +139,18 @@ public class FontLoaderTests
     }
 
     [Fact]
+    public void LoadFontWoff_ThrowsOnOversizedTableLength()
+    {
+        // The 'head' table stores 12 bytes. Its directory entry gives a decompressed length of 2,146,435,069 bytes.
+        // Deflate cannot expand 12 bytes to that length, so the reader must reject the table before it reads the data.
+        FontCollection collection = new();
+
+        InvalidFontFileException exception = Assert.Throws<InvalidFontFileException>(() => collection.Add(TestFonts.Woff1OversizedTableLength));
+
+        Assert.Equal("The 'head' table has an invalid decompressed length: 2146435069.", exception.Message);
+    }
+
+    [Fact]
     public void LoadFontWithIncorrectClassDefinitionTableOffset()
     {
         // The following font contains a ClassDefinitionTable with an invalid offset.
