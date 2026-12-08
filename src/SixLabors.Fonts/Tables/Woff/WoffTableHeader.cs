@@ -12,6 +12,19 @@ namespace SixLabors.Fonts.Tables.Woff;
 internal sealed class WoffTableHeader : TableHeader
 {
     /// <summary>
+    /// The largest factor by which deflate can expand data. One length and distance
+    /// pair takes at least two bits and gives at most 258 bytes.
+    /// See "Maximum Compression Factor": <see href="https://zlib.net/zlib_tech.html"/>.
+    /// </summary>
+    private const uint MaxDeflateExpansion = 1032;
+
+    /// <summary>
+    /// The length of the pooled buffer for each read of decompressed WOFF data.
+    /// The value sets only the size of each read. It does not change the limits on the data.
+    /// </summary>
+    private const int CopyBufferLength = 64 * 1024;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="WoffTableHeader"/> class.
     /// </summary>
     /// <param name="tag">The 4-byte sfnt table identifier.</param>
@@ -38,6 +51,13 @@ internal sealed class WoffTableHeader : TableHeader
         if (this.Length == this.CompressedLength)
         {
             return base.CreateReader(stream);
+        }
+
+        // The stored data cannot be longer than the remainder of the file. The deflate limit
+        // below is valid only if the stored length is real.
+        if (this.CompressedLength > stream.Length - this.Offset)
+        {
+            throw new InvalidFontFileException($"The '{this.Tag}' table ends after the end of the file.");
         }
 
         stream.Seek(this.Offset, SeekOrigin.Begin);
@@ -91,23 +111,42 @@ internal sealed class WoffTableHeader : TableHeader
     /// <returns>A reader for the decompressed table.</returns>
     private BigEndianBinaryReader CreateCompressedReader(Stream stream)
     {
-        using IO.ZlibInflateStream compressedStream = new(stream);
-        byte[] uncompressedBytes = new byte[this.Length];
-        int totalBytesRead = 0;
-        int bytesLeftToRead = uncompressedBytes.Length;
-        while (totalBytesRead < this.Length)
+        // The directory gives the length of the decompressed data, and the copy loop below
+        // stops at that length. The file controls this length, so limit it to the deflate
+        // limit. A larger length is false, because deflate cannot expand the stored bytes
+        // by more than that factor.
+        if (this.Length > (ulong)this.CompressedLength * MaxDeflateExpansion)
         {
-            int bytesRead = compressedStream.Read(uncompressedBytes, totalBytesRead, bytesLeftToRead);
-            if (bytesRead <= 0)
-            {
-                throw new InvalidFontFileException($"Could not read compressed data! Expected bytes: {this.Length}, bytes read: {totalBytesRead}");
-            }
-
-            totalBytesRead += bytesRead;
-            bytesLeftToRead -= bytesRead;
+            throw new InvalidFontFileException($"The '{this.Tag}' table has an invalid decompressed length: {this.Length}.");
         }
 
-        MemoryStream memoryStream = new(uncompressedBytes);
+        using IO.ZlibInflateStream compressedStream = new(stream);
+
+        // The output buffer grows only as the zlib stream gives data, so a length in the
+        // directory cannot cause an allocation.
+        MemoryStream memoryStream = new();
+        using Buffer<byte> buffer = new(CopyBufferLength);
+        Span<byte> span = buffer.GetSpan();
+        int bytesRead;
+        while ((bytesRead = compressedStream.Read(span)) > 0)
+        {
+            // The checks above validate only the declared lengths. The zlib stream can
+            // decompress to more data than the directory declares, so compare the real
+            // output with the declared length on each read.
+            if (bytesRead > this.Length - memoryStream.Length)
+            {
+                throw new InvalidFontFileException($"The '{this.Tag}' table data is longer than the table directory length: {this.Length}.");
+            }
+
+            memoryStream.Write(span[..bytesRead]);
+        }
+
+        if (memoryStream.Length != this.Length)
+        {
+            throw new InvalidFontFileException($"Could not read compressed data! Expected bytes: {this.Length}, bytes read: {memoryStream.Length}");
+        }
+
+        memoryStream.Position = 0;
         return new BigEndianBinaryReader(memoryStream, false);
     }
 }
