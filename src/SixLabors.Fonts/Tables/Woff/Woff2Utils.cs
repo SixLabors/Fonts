@@ -60,8 +60,11 @@ internal static class Woff2Utils
     /// </summary>
     /// <param name="reader">The big-endian binary reader positioned at the start of the table directory.</param>
     /// <param name="tableCount">The number of table directory entries to read.</param>
+    /// <param name="uncompressedSize">
+    /// When this method returns, contains the length of the decompressed table data. This is the end of the last table.
+    /// </param>
     /// <returns>A read-only dictionary mapping table tags to their <see cref="TableHeader"/> entries.</returns>
-    public static ReadOnlyDictionary<string, TableHeader> ReadWoff2Headers(BigEndianBinaryReader reader, int tableCount)
+    public static ReadOnlyDictionary<string, TableHeader> ReadWoff2Headers(BigEndianBinaryReader reader, int tableCount, out uint uncompressedSize)
     {
         uint expectedTableStartAt = 0;
         var headers = new Dictionary<string, TableHeader>(tableCount);
@@ -72,6 +75,7 @@ internal static class Woff2Utils
             headers.Add(woffTableHeader.Tag, woffTableHeader);
         }
 
+        uncompressedSize = expectedTableStartAt;
         return new ReadOnlyDictionary<string, TableHeader>(headers);
     }
 
