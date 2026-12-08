@@ -164,6 +164,18 @@ internal static class Woff2Utils
         uint instructionStreamSize = reader.ReadUInt32();
 
         long nCountStreamOffset = reader.BaseStream.Position;
+
+        // The seven streams follow the header, and the table controls their sizes. Limit the sizes to the data
+        // that remains. The reads below allocate buffers from the flag and composite stream sizes, and the
+        // contour count check below is valid only if the point count stream size is real.
+        ulong streamSizes = (ulong)nContourStreamSize + nPointsStreamSize + flagStreamSize + glyphStreamSize
+            + compositeStreamSize + bboxStreamSize + instructionStreamSize;
+
+        if (streamSizes > (ulong)(reader.BaseStream.Length - nCountStreamOffset))
+        {
+            throw new InvalidFontFileException("The WOFF2 'glyf' table has invalid stream sizes.");
+        }
+
         long nPointStreamOffset = nCountStreamOffset + nContourStreamSize;
         long flagStreamOffset = nPointStreamOffset + nPointsStreamSize;
         long glyphStreamOffset = flagStreamOffset + flagStreamSize;
@@ -194,6 +206,13 @@ internal static class Woff2Utils
                 // Composite glyph, resolve later.
                 compositeGlyphs.Add(i);
             }
+        }
+
+        // The point count stream has one 255UInt16 value for each contour, and each value has a minimum of one byte.
+        // A contour count that is larger than the stream size is false, and the array below must not use it.
+        if ((uint)contourCount > nPointsStreamSize)
+        {
+            throw new InvalidFontFileException($"The WOFF2 'glyf' table has an invalid contour count: {contourCount}.");
         }
 
         ushort[] pntPerContours = new ushort[contourCount];
