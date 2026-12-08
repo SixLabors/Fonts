@@ -180,6 +180,18 @@ public class FontLoaderTests
     }
 
     [Fact]
+    public void LoadFontWoff2_ThrowsOnOversizedContourCount()
+    {
+        // The transformed 'glyf' table gives 65,535 glyphs with 32,767 contours each and an empty point count stream.
+        // The reader must reject the table before it allocates one point count for each contour.
+        Font font = TestFonts.GetFont(TestFonts.Woff2OversizedContourCount, 12);
+
+        InvalidFontFileException exception = Assert.Throws<InvalidFontFileException>(() => font.FontMetrics.UnitsPerEm);
+
+        Assert.Equal("The WOFF2 'glyf' table has an invalid contour count: 2147385345.", exception.Message);
+    }
+
+    [Fact]
     public void LoadFontWithIncorrectClassDefinitionTableOffset()
     {
         // The following font contains a ClassDefinitionTable with an invalid offset.
