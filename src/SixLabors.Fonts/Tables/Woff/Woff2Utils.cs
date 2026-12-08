@@ -29,7 +29,16 @@ internal static class Woff2Utils
     private const byte WordCode = 253;
     private const byte LowestUCode = 253;
 
-    public static ReadOnlyDictionary<string, TableHeader> ReadWoff2Headers(BigEndianBinaryReader reader, int tableCount)
+    /// <summary>
+    /// Reads the WOFF2 table directory headers from the given reader.
+    /// </summary>
+    /// <param name="reader">The big-endian binary reader positioned at the start of the table directory.</param>
+    /// <param name="tableCount">The number of table directory entries to read.</param>
+    /// <param name="uncompressedSize">
+    /// When this method returns, contains the length of the decompressed table data. This is the end of the last table.
+    /// </param>
+    /// <returns>A read-only dictionary mapping table tags to their <see cref="TableHeader"/> entries.</returns>
+    public static ReadOnlyDictionary<string, TableHeader> ReadWoff2Headers(BigEndianBinaryReader reader, int tableCount, out uint uncompressedSize)
     {
         uint expectedTableStartAt = 0;
         var headers = new Dictionary<string, TableHeader>(tableCount);
@@ -40,6 +49,7 @@ internal static class Woff2Utils
             headers.Add(woffTableHeader.Tag, woffTableHeader);
         }
 
+        uncompressedSize = expectedTableStartAt;
         return new ReadOnlyDictionary<string, TableHeader>(headers);
     }
 

@@ -31,6 +31,10 @@ public static class TestFonts
 
     public static string Woff1OversizedTableLength => GetFullPath("Issues/Woff1OversizedTableLength.woff");
 
+    public static string Woff2OversizedCompressedSize => GetFullPath("Issues/Woff2OversizedCompressedSize.woff2");
+
+    public static string Woff2DecompressionBomb => GetFullPath("Issues/Woff2DecompressionBomb.woff2");
+
     public static string ArabicFontFile => GetFullPath("Dubai-Regular.ttf");
 
     public static string Anchor2FontFile => GetFullPath("DejaVuSans.ttf");

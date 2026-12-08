@@ -11,6 +11,19 @@ namespace SixLabors.Fonts;
 
 internal sealed class FontReader : IDisposable
 {
+    /// <summary>
+    /// The largest accepted ratio of the decompressed WOFF 2 table data length to the file length.
+    /// The WOFF 2 reference decoder uses the same limit.
+    /// See: <see href="https://github.com/google/woff2/blob/master/src/woff2_dec.cc"/>.
+    /// </summary>
+    private const uint MaxWoff2CompressionRatio = 100;
+
+    /// <summary>
+    /// The length of the pooled buffer for each read of decompressed WOFF 2 data.
+    /// The value sets only the size of each read. It does not change the limits on the data.
+    /// </summary>
+    private const int CopyBufferLength = 64 * 1024;
+
     private readonly Stream stream;
     private readonly Dictionary<Type, Table> loadedTables = new();
     private readonly TableLoader loader;
@@ -85,15 +98,50 @@ internal sealed class FontReader : IDisposable
             uint privOffset = reader.ReadUInt32();
             uint privLength = reader.ReadUInt32();
             this.CompressedTableData = true;
-            this.Headers = Woff2Utils.ReadWoff2Headers(reader, tableCount);
+            this.Headers = Woff2Utils.ReadWoff2Headers(reader, tableCount, out uint uncompressedSize);
+
+            // The compressed data is the remainder of the file. A larger length in the header
+            // is false, and the read below must not allocate a buffer from it.
+            if (totalCompressedSize > stream.Length - stream.Position)
+            {
+                throw new InvalidFontFileException("The WOFF2 compressed data ends after the end of the file.");
+            }
+
+            // The directory gives the length of the decompressed data, and the copy loop below
+            // stops at that length. The file controls this length, so limit it to a ratio of the
+            // file length. Without this limit, a small file can declare and then decompress
+            // a very large block of data.
+            if (uncompressedSize > (ulong)stream.Length * MaxWoff2CompressionRatio)
+            {
+                throw new InvalidFontFileException($"The WOFF2 table directory has an invalid decompressed length: {uncompressedSize}.");
+            }
 
             this.isOwnedStream = true;
 
+            // WOFF 2 stores all tables in one Brotli stream. The directory
+            // offsets refer to the decompressed data that this reader owns.
+            // The output buffer grows only as the Brotli stream gives data, so a length in the
+            // directory cannot cause an allocation.
             byte[] compressedBuffer = reader.ReadBytes((int)totalCompressedSize);
             var decompressedStream = new MemoryStream();
             using var input = new MemoryStream(compressedBuffer);
             using var decompressor = new BrotliStream(input, CompressionMode.Decompress);
-            decompressor.CopyTo(decompressedStream);
+            using var buffer = new Buffer<byte>(CopyBufferLength);
+            Span<byte> span = buffer.GetSpan();
+            int bytesRead;
+            while ((bytesRead = decompressor.Read(span)) > 0)
+            {
+                // The checks above validate only the declared lengths. The Brotli stream can
+                // decompress to more data than the directory declares, so compare the real
+                // output with the declared length on each read.
+                if (bytesRead > uncompressedSize - decompressedStream.Length)
+                {
+                    throw new InvalidFontFileException($"The WOFF2 compressed data is longer than the table directory length: {uncompressedSize}.");
+                }
+
+                decompressedStream.Write(span[..bytesRead]);
+            }
+
             decompressedStream.Position = 0;
             this.stream = decompressedStream;
             return;
