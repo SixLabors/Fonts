@@ -156,6 +156,30 @@ public class FontLoaderTests
     }
 
     [Fact]
+    public void LoadFontWoff2_ThrowsOnOversizedCompressedSize()
+    {
+        // The file has 48 bytes. Its header gives a compressed data length of 2,146,435,069 bytes.
+        // The reader must reject the header before it allocates the buffer for the compressed data.
+        FontCollection collection = new();
+
+        InvalidFontFileException exception = Assert.Throws<InvalidFontFileException>(() => collection.Add(TestFonts.Woff2OversizedCompressedSize));
+
+        Assert.Equal("The WOFF2 compressed data ends after the end of the file.", exception.Message);
+    }
+
+    [Fact]
+    public void LoadFontWoff2_ThrowsOnDecompressionBomb()
+    {
+        // The file has 453 bytes and an empty table directory. Its Brotli stream decompresses to 256 MiB of zeros.
+        // The reader must stop at the first decompressed data that the table directory does not describe.
+        FontCollection collection = new();
+
+        InvalidFontFileException exception = Assert.Throws<InvalidFontFileException>(() => collection.Add(TestFonts.Woff2DecompressionBomb));
+
+        Assert.Equal("The WOFF2 compressed data is longer than the table directory length: 0.", exception.Message);
+    }
+
+    [Fact]
     public void LoadFontWithIncorrectClassDefinitionTableOffset()
     {
         // The following font contains a ClassDefinitionTable with an invalid offset.
