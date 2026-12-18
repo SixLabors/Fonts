@@ -17,8 +17,14 @@ internal sealed class Woff2TableHeader : TableHeader
     /// <param name="checkSum">The checksum of the uncompressed table data.</param>
     /// <param name="offset">The offset to the table data within the decompressed WOFF2 data stream.</param>
     /// <param name="len">The length of the table data (transform length if transformed, otherwise original length).</param>
-    public Woff2TableHeader(string tag, uint checkSum, uint offset, uint len)
+    /// <param name="isTransformed">Whether the table data is in a transformed format.</param>
+    public Woff2TableHeader(string tag, uint checkSum, uint offset, uint len, bool isTransformed)
         : base(tag, checkSum, offset, len)
-    {
-    }
+        => this.IsTransformed = isTransformed;
+
+    /// <summary>
+    /// Gets a value indicating whether the table data is in a transformed format, and not in the format of the
+    /// original table.
+    /// </summary>
+    public bool IsTransformed { get; }
 }
