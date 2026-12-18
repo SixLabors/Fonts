@@ -449,6 +449,8 @@ public static class TestFonts
         public static string Issue560 => GetFullPath("Issues/Issue560.ttf");
 
         public static string Issue579 => GetFullPath("Issues/Issue579.ttf");
+
+        public static string Issue587 => GetFullPath("Issues/Issue587.woff2");
     }
 
     /// <summary>
