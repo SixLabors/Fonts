@@ -3,6 +3,7 @@
 
 using System.Collections.ObjectModel;
 using System.Numerics;
+using SixLabors.Fonts.Tables.General;
 using SixLabors.Fonts.Tables.TrueType.Glyphs;
 
 namespace SixLabors.Fonts.Tables.Woff;
@@ -109,6 +110,12 @@ internal static class Woff2Utils
         }
         else if (xformVersion != 0)
         {
+            // The specification defines one transform of 'hmtx', version 1. The data of another version has no known format.
+            if (tableName == "hmtx" && xformVersion != 1)
+            {
+                throw new InvalidFontFileException($"The WOFF2 'hmtx' table has an unknown transform version: {xformVersion}.");
+            }
+
             flags |= woff2FlagsTransform;
         }
 
@@ -139,7 +146,59 @@ internal static class Woff2Utils
             throw new FontException("Error parsing woff2 table header");
         }
 
-        return new Woff2TableHeader(tableName, 0, expectedTableStartAt, tableTransformLength);
+        return new Woff2TableHeader(tableName, 0, expectedTableStartAt, tableTransformLength, (flags & woff2FlagsTransform) != 0);
+    }
+
+    /// <summary>
+    /// Loads the horizontal metrics from a WOFF2 transformed 'hmtx' table. The transformed table can omit the left
+    /// side bearings. An omitted left side bearing is the xMin value of the bounding box of the glyph.
+    /// See: <see href="https://www.w3.org/TR/WOFF2/#hmtx_table_format"/>.
+    /// </summary>
+    /// <param name="reader">The big-endian binary reader positioned at the start of the transformed hmtx table.</param>
+    /// <param name="metricCount">The number of horizontal metric records (from 'hhea').</param>
+    /// <param name="glyphCount">The total number of glyphs in the font (from 'maxp').</param>
+    /// <param name="glyphs">The 'glyf' table that gives the bounding box of each glyph.</param>
+    /// <returns>The <see cref="HorizontalMetricsTable"/>.</returns>
+    public static HorizontalMetricsTable LoadHorizontalMetrics(BigEndianBinaryReader reader, int metricCount, int glyphCount, GlyphTable glyphs)
+    {
+        // +-----------+-------------------+--------------------------------------------------------------------------------------------+
+        // | Data Type | Semantic          | Description and value type (if applicable)                                                 |
+        // +===========+===================+============================================================================================+
+        // | UInt8     | Flags             | Field reserved for flags, used to determine the presence of other fields                   |
+        // +-----------+-------------------+--------------------------------------------------------------------------------------------+
+        // | UInt16    | advanceWidth[]    | numOfHMetrics entries of advanceWidth values for each glyph, in font design units          |
+        // +-----------+-------------------+--------------------------------------------------------------------------------------------+
+        // | Int16     | lsb[]             | (Optional) numOfHMetrics entries of the left side bearing values, in font design units     |
+        // +-----------+-------------------+--------------------------------------------------------------------------------------------+
+        // | Int16     | leftSideBearing[] | (Optional) numGlyphs - numOfHMetrics entries of the left side bearing values of the glyphs |
+        // |           |                   | that have no advance width of their own                                                    |
+        // +-----------+-------------------+--------------------------------------------------------------------------------------------+
+        // Flags bit 0 is set when the table has no lsb[] array. Flags bit 1 is set when the table has no leftSideBearing[] array.
+        // The specification reserves the other bits and requires bit 0 or bit 1. The two bits fully describe the layout, so
+        // the reader also decodes a table that sets a reserved bit or sets neither bit.
+        byte flags = reader.ReadByte();
+        bool hasLsb = (flags & 0x01) == 0;
+        bool hasLeftSideBearing = (flags & 0x02) == 0;
+
+        ushort[] advancedWidth = new ushort[metricCount];
+        short[] leftSideBearings = new short[glyphCount];
+
+        for (int i = 0; i < metricCount; i++)
+        {
+            advancedWidth[i] = reader.ReadUInt16();
+        }
+
+        // The lsb[] array comes first and has the glyphs with an advance width. The leftSideBearing[] array has the
+        // other glyphs. Thus one pass in glyph order reads the two arrays in stream order. The bounds of an empty
+        // glyph are empty, which gives the left side bearing of zero that the specification requires.
+        for (int i = 0; i < glyphCount; i++)
+        {
+            leftSideBearings[i] = (i < metricCount ? hasLsb : hasLeftSideBearing)
+                ? reader.ReadInt16()
+                : (short)glyphs.GetGlyph(i).Bounds.Min.X;
+        }
+
+        return new HorizontalMetricsTable(advancedWidth, leftSideBearings);
     }
 
     /// <summary>

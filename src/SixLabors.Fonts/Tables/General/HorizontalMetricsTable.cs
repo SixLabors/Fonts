@@ -1,6 +1,9 @@
 // Copyright (c) Six Labors.
 // Licensed under the Six Labors Split License.
 
+using SixLabors.Fonts.Tables.TrueType.Glyphs;
+using SixLabors.Fonts.Tables.Woff;
+
 namespace SixLabors.Fonts.Tables.General;
 
 /// <summary>
@@ -87,6 +90,21 @@ internal sealed class HorizontalMetricsTable : Table
         // you should load all dependent tables prior to manipulating the reader
         HorizontalHeadTable headTable = reader.GetTable<HorizontalHeadTable>();
         MaximumProfileTable profileTable = reader.GetTable<MaximumProfileTable>();
+
+        // A WOFF2 font can store this table in a transformed format that omits the left side bearings. The glyph
+        // bounds give the omitted values, so load the glyphs before the reader moves to this table.
+        if (reader.GetHeader(TableName) is Woff2TableHeader header && header.IsTransformed)
+        {
+            // Only a font with TrueType outlines has the glyph bounds. Without them the omitted values are lost.
+            if (reader.GetHeader(GlyphTable.TableName) is null)
+            {
+                throw new InvalidFontFileException("The WOFF2 'hmtx' table is transformed, but the font has no 'glyf' table.");
+            }
+
+            GlyphTable glyphTable = reader.GetTable<GlyphTable>();
+            using BigEndianBinaryReader transformedReader = reader.GetReaderAtTablePosition(TableName);
+            return Woff2Utils.LoadHorizontalMetrics(transformedReader, headTable.NumberOfHMetrics, profileTable.GlyphCount, glyphTable);
+        }
 
         // Move to start of table
         using BigEndianBinaryReader binaryReader = reader.GetReaderAtTablePosition(TableName);
