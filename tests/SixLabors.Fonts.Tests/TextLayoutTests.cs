@@ -1463,16 +1463,22 @@ public class TextLayoutTests
     }
 
     /// <summary>
-    /// An invalid range must fail even when the adjacent run uses the same font.
+    /// Text and inline objects must start at or after the first grapheme.
     /// </summary>
-    [Fact]
-    public void CompatibleTextRuns_RejectNegativeStart()
+    /// <param name="placeholder">Whether the run inserts an inline object.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TextRuns_RejectNegativeStart(bool placeholder)
     {
-        TextOptions options = new(CreateFont("AB"))
+        TextRun run = new() { Start = -1, End = 1 };
+        if (placeholder)
         {
-            TextRuns = [new TextRun { Start = -1, End = 1 }]
-        };
+            run.End = run.Start;
+            run.Placeholder = new(40, 24, TextPlaceholderAlignment.Baseline, 18);
+        }
 
+        TextOptions options = new(CreateFont("AB")) { TextRuns = [run] };
         Assert.Throws<ArgumentOutOfRangeException>(() => TextMeasurer.MeasureAdvance("AB", options));
     }
 
@@ -1595,6 +1601,24 @@ public class TextLayoutTests
     }
 
     /// <summary>
+    /// An unused fallback must not apply the same kerning adjustment twice.
+    /// </summary>
+    [Fact]
+    public void CompatibleTextRuns_IgnoreUnusedFallbackForKerning()
+    {
+        Font font = TestFonts.GetFont(TestFonts.RobotoFlex, 32);
+        TextOptions options = new(font)
+        {
+            TextRuns = [new TextRun { Start = 1, End = 2, TextDecorations = TextDecorations.Underline }]
+        };
+
+        FontRectangle expected = TextMeasurer.MeasureAdvance("AV", options);
+        options.FallbackFontFamilies = [font.Family];
+
+        Assert.Equal(expected, TextMeasurer.MeasureAdvance("AV", options));
+    }
+
+    /// <summary>
     /// An explicit weight axis and the same run weight must give the same kerning.
     /// </summary>
     [Fact]
@@ -1661,6 +1685,37 @@ public class TextLayoutTests
             Assert.Equal(expected.GlyphKeys[i].GlyphId, glyph.GlyphId);
             Assert.Equal(glyph.GraphemeIndex == 1, ReferenceEquals(second, glyph.TextRun));
         }
+    }
+
+    /// <summary>
+    /// Each face supplies its own glyph ID for the same letter.
+    /// </summary>
+    [Fact]
+    public void DifferentTextRunFaces_UseTheirOwnCharacterMaps()
+    {
+        // The two test faces assign different glyph IDs to A.
+        Font first = CreateFont("AB");
+        Font second = CreateFont("BA");
+        CodePoint letter = new('A');
+        Assert.True(first.TryGetGlyphId(letter, out ushort firstId));
+        Assert.True(second.TryGetGlyphId(letter, out ushort secondId));
+        Assert.NotEqual(firstId, secondId);
+
+        // Declare the runs out of order. The source ranges determine which
+        // character map supplies each glyph.
+        TextOptions options = new(first)
+        {
+            TextRuns =
+            [
+                new TextRun { Start = 1, End = 2, Font = second },
+                new TextRun { Start = 0, End = 1, Font = first }
+            ]
+        };
+
+        ReadOnlySpan<GlyphMetrics> glyphs = TextMeasurer.GetGlyphMetrics("AA", options).Span;
+        Assert.Equal(2, glyphs.Length);
+        Assert.Equal(firstId, glyphs[0].GlyphId);
+        Assert.Equal(secondId, glyphs[1].GlyphId);
     }
 
     /// <summary>

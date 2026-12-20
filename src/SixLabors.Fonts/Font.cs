@@ -174,14 +174,7 @@ public sealed class Font
             return false;
         }
 
-        // Fonts created separately can share the same face. A variable face creates
-        // its own metrics for each instance, even when the axis settings are equal.
-        if (ReferenceEquals(this.FontMetrics, other.FontMetrics))
-        {
-            return true;
-        }
-
-        return this.FontMetrics.GetStreamFontMetrics()?.HasSameVariation(other.FontMetrics) == true;
+        return this.FontMetrics.HasSameVariation(other.FontMetrics);
     }
 
     /// <summary>
@@ -476,7 +469,14 @@ public sealed class Font
         // If variations are specified and the base metrics supports them, create a variation instance.
         if (this.variations.Length > 0)
         {
-            StreamFontMetrics? streamMetrics = metrics.GetStreamFontMetrics();
+            StreamFontMetrics? streamMetrics = metrics switch
+            {
+                StreamFontMetrics s => s,
+                FileFontMetrics f => f.StreamFontMetrics,
+                MemoryFontMetrics m => m.StreamFontMetrics,
+                _ => null
+            };
+
             if (streamMetrics is not null)
             {
                 return streamMetrics.CreateVariationInstance(this.variations);

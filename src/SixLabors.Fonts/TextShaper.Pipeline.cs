@@ -37,84 +37,125 @@ public static partial class TextShaper
     /// <returns>The resolved runs that together cover the entire grapheme range of <paramref name="text"/>.</returns>
     internal static IReadOnlyList<TextRun> BuildTextRuns(ReadOnlySpan<char> text, TextOptions options)
     {
-        int start = 0;
-        int end = text.GetGraphemeCount();
-        if (end == 0)
+        if (text.IsEmpty)
         {
             return [];
         }
 
-        if (options.TextRuns is null || options.TextRuns.Count == 0)
+        IReadOnlyList<TextRun> runs = options.TextRuns;
+        if (runs is null || runs.Count == 0)
         {
-            TextRun textRun = new()
-            {
-                Start = 0,
-                End = end,
-                Font = options.Font
-            };
-
-            textRun.ResolveFontWeight(options.FontWeight);
-            return [textRun];
+            return [CreateDefaultRun(options, 0, text.GetGraphemeCount())];
         }
 
-        List<TextRun> textRuns = [];
-        foreach (TextRun textRun in options.TextRuns.OrderBy(x => x.Start))
+        // Arrays and lists store the run instances. A custom collection can
+        // create a new run on each read. Keep the instances whose fonts we resolve.
+        if (runs is not TextRun[] && runs is not List<TextRun>)
         {
-            // Fill gaps within runs.
+            runs = runs.ToArray();
+        }
+
+        // Most callers supply runs in source order. Sort only when needed.
+        // The sort must keep placeholders at the same index in their original order.
+        int previousStart = runs[0].Start;
+        for (int i = 1; i < runs.Count; i++)
+        {
+            int currentStart = runs[i].Start;
+            if (currentStart < previousStart)
+            {
+                runs = runs.OrderBy(x => x.Start).ToArray();
+                break;
+            }
+
+            previousStart = currentStart;
+        }
+
+        // Resolve each supplied run once. Count gaps so that a partial set of
+        // styles needs only one array for the complete list of runs.
+        int gaps = 0;
+        int start = 0;
+        for (int i = 0; i < runs.Count; i++)
+        {
+            TextRun textRun = runs[i];
             if (textRun.Start > start)
             {
-                textRuns.Add(new()
+                gaps++;
+            }
+
+            // Check the final range after trimming an overlap. Only an inline
+            // object can occupy an empty range between two graphemes.
+            if (textRun.Placeholder.HasValue)
+            {
+                if (textRun.End != textRun.Start)
                 {
-                    Start = start,
-                    End = textRun.Start,
-                    Font = options.Font
-                });
+                    throw new ArgumentException("Placeholder text runs must be zero-length insertion runs.", nameof(options));
+                }
+
+                Guard.MustBeGreaterThanOrEqualTo(textRun.Start, 0, nameof(textRun.Start));
             }
-
-            // Add the current run, ensuring the font is not null.
-            textRun.Font ??= options.Font;
-
-            if (textRun.Placeholder.HasValue && textRun.End != textRun.Start)
+            else
             {
-                throw new ArgumentException("Placeholder text runs must be zero-length insertion runs.", nameof(options));
-            }
+                if (i + 1 < runs.Count)
+                {
+                    textRun.End = Math.Min(textRun.End, runs[i + 1].Start);
+                }
 
-            // Ensure that the previous run does not overlap the current.
-            if (textRuns.Count > 0)
-            {
-                int prevIndex = textRuns.Count - 1;
-                TextRun previous = textRuns[prevIndex];
-                previous.End = Math.Min(previous.End, textRun.Start);
-            }
-
-            textRuns.Add(textRun);
-            start = textRun.End;
-        }
-
-        // Add a final run if required.
-        if (start < end)
-        {
-            textRuns.Add(new()
-            {
-                Start = start,
-                End = end,
-                Font = options.Font
-            });
-        }
-
-        foreach (TextRun textRun in textRuns)
-        {
-            // Resolve overlaps before checking the final range. Only a
-            // placeholder can occupy an empty range between two graphemes.
-            if (!textRun.Placeholder.HasValue)
-            {
                 textRun.ValidateRange();
             }
 
+            textRun.Font ??= options.Font;
             textRun.ResolveFontWeight(options.FontWeight);
+            start = textRun.End;
         }
 
-        return textRuns;
+        // A grapheme needs at least one UTF-16 code unit. Count graphemes only
+        // when there can be text after the last supplied run.
+        int end = start < text.Length ? text.GetGraphemeCount() : start;
+        if (start < end)
+        {
+            gaps++;
+        }
+
+        if (gaps == 0)
+        {
+            return runs;
+        }
+
+        TextRun[] expanded = new TextRun[runs.Count + gaps];
+        int index = 0;
+        start = 0;
+        for (int i = 0; i < runs.Count; i++)
+        {
+            TextRun run = runs[i];
+            if (start < run.Start)
+            {
+                expanded[index++] = CreateDefaultRun(options, start, run.Start);
+            }
+
+            expanded[index++] = run;
+            start = run.End;
+        }
+
+        if (start < end)
+        {
+            expanded[index] = CreateDefaultRun(options, start, end);
+        }
+
+        return expanded;
+    }
+
+    /// <summary>
+    /// Creates a run for text with no explicit style.
+    /// </summary>
+    /// <param name="options">The default font and weight.</param>
+    /// <param name="start">The first grapheme in the run.</param>
+    /// <param name="end">The first grapheme after the run.</param>
+    /// <returns>The run with its font weight resolved.</returns>
+    private static TextRun CreateDefaultRun(TextOptions options, int start, int end)
+    {
+        TextRun run = new() { Start = start, End = end, Font = options.Font };
+        run.ResolveFontWeight(options.FontWeight);
+        return run;
     }
 
     /// <summary>
@@ -193,11 +234,6 @@ public static partial class TextShaper
         // materializes the right origin without another pass or per-glyph state.
         substitutions.UseShapingVerticalOrigin = useShapingVerticalOrigin;
         positionings.UseShapingVerticalOrigin = useShapingVerticalOrigin;
-
-        // Gather the font and fallbacks.
-        Font[] fallbackFonts = (options.FallbackFontFamilies?.Count > 0)
-            ? BuildFallbackFonts(options)
-            : [];
 
         // Analyse the text for bidi directional runs.
         BidiAlgorithm bidi = scratch.BidiAlgorithm;
@@ -282,44 +318,13 @@ public static partial class TextShaper
         positionings.SetTextRuns(textRuns);
 
         // Map text with the primary fonts before trying fallback fonts.
+        bool hasFallbackFonts = options.FallbackFontFamilies?.Count > 0;
         bool complete = true;
         int codePointIndex = 0;
         int stringIndex = 0;
         int bidiRunIndex = 0;
 
-        // Single-run fast path: shape and seed one buffer in place and flip it to the
-        // positioning role, so no record is copied between buffers. When fallback
-        // glyphs remain and fallback fonts exist, or a selector cluster went unmatched
-        // and the pass that ignores selectors must run, fall through to the general
-        // cross-buffer seed so those passes can merge into the accumulator.
         ShapingBuffer shaped = positionings;
-        if (textRuns.Count == 1 && !textRuns[0].Placeholder.HasValue)
-        {
-            TextRun onlyRun = textRuns[0];
-            int graphemeEnd = PopulateAndSubstitute(text, int.MaxValue, textRuns, 0, ref codePointIndex, ref stringIndex, ref bidiRunIndex, onlyRun.ResolvedFont, bidiRuns, bidiMap, substitutions, false);
-
-            if (usesDefaultTextRun)
-            {
-                // Population has already visited every grapheme, so its final index
-                // is the exact exclusive end without a separate counting pass.
-                onlyRun.End = graphemeEnd;
-            }
-
-            complete = substitutions.SeedMetricsInPlace(onlyRun.ResolvedFont);
-
-            if (complete || (fallbackFonts.Length == 0 && options.FontFallbackResolver is null && !substitutions.HasUnmatchedVariationSequences))
-            {
-                substitutions.SetRole(ShapingBufferRole.Positioning);
-                shaped = substitutions;
-                complete = true;
-            }
-            else
-            {
-                complete = positionings.TryAdd(onlyRun.ResolvedFont, substitutions);
-            }
-
-            goto FallbackPasses;
-        }
 
         for (int runIndex = 0; runIndex < textRuns.Count; runIndex++)
         {
@@ -359,51 +364,55 @@ public static partial class TextShaper
 
             // The previous pass already found the next UTF-16 offset. Continue
             // from there instead of counting graphemes again from the start.
-            if (!DoFontRun(
+            bool singleFace = firstRun == 0 && runIndex == textRuns.Count - 1;
+            Font font = textRun.ResolvedFont;
+            int graphemeEnd = PopulateAndSubstitute(
                 text[stringIndex..],
-                textRuns[runIndex].End,
+                singleFace ? int.MaxValue : textRuns[runIndex].End,
                 textRuns,
                 firstRun,
                 ref codePointIndex,
                 ref stringIndex,
                 ref bidiRunIndex,
-                false,
-                textRun.ResolvedFont,
+                font,
                 bidiRuns,
                 bidiMap,
                 substitutions,
-                positionings,
-                false))
+                false);
+
+            if (usesDefaultTextRun)
             {
-                complete = false;
+                // The default run has no end until we visit the last grapheme.
+                textRun.End = graphemeEnd;
             }
+
+            // When one face covers the text, keep its glyphs and feature masks
+            // together. Positioning can then reuse the substitution plans.
+            if (singleFace)
+            {
+                bool mapped = substitutions.SeedMetricsInPlace(font);
+                if (mapped || (!hasFallbackFonts && options.FontFallbackResolver is null && !substitutions.HasUnmatchedVariationSequences))
+                {
+                    substitutions.SetRole(ShapingBufferRole.Positioning);
+                    shaped = substitutions;
+                    break;
+                }
+            }
+
+            // Another face or a fallback pass needs the substitution buffer.
+            // Copy this group's glyphs before that pass clears the buffer.
+            complete &= positionings.TryAdd(font, substitutions);
         }
 
-        FallbackPasses:
-        if (!complete)
+        // Create fallback fonts only when glyphs are missing. An unused fallback
+        // that shares the primary face would apply the same kerning twice.
+        Font[] fallbackFonts = [];
+        if (!complete && hasFallbackFonts)
         {
-            // Finally try our fallback fonts.
-            // We do a complete run here across the whole buffer.
+            fallbackFonts = BuildFallbackFonts(options);
             foreach (Font font in fallbackFonts)
             {
-                codePointIndex = 0;
-                stringIndex = 0;
-                bidiRunIndex = 0;
-                if (DoFontRun(
-                    text,
-                    textRuns[^1].End,
-                    textRuns,
-                    0,
-                    ref codePointIndex,
-                    ref stringIndex,
-                    ref bidiRunIndex,
-                    true,
-                    font,
-                    bidiRuns,
-                    bidiMap,
-                    substitutions,
-                    positionings,
-                    false))
+                if (ShapeFallback(text, textRuns, font, bidiRuns, bidiMap, substitutions, positionings, false))
                 {
                     complete = true;
                     break;
@@ -424,25 +433,7 @@ public static partial class TextShaper
             while (!complete && TryGetNextResolverFont(positionings, resolver, options, unresolved, queriedCodePoints, attemptedFamilies, out Font? next))
             {
                 (resolverFonts ??= []).Add(next);
-
-                codePointIndex = 0;
-                stringIndex = 0;
-                bidiRunIndex = 0;
-                complete = DoFontRun(
-                    text,
-                    textRuns[^1].End,
-                    textRuns,
-                    0,
-                    ref codePointIndex,
-                    ref stringIndex,
-                    ref bidiRunIndex,
-                    true,
-                    next,
-                    bidiRuns,
-                    bidiMap,
-                    substitutions,
-                    positionings,
-                    false);
+                complete = ShapeFallback(text, textRuns, next, bidiRuns, bidiMap, substitutions, positionings, false);
             }
         }
 
@@ -465,7 +456,7 @@ public static partial class TextShaper
                 if (previous is null || !previous.HasSameFace(font))
                 {
                     previous = font;
-                    complete = ShapeIgnoringSelectors(text, textRuns, font, bidiRuns, bidiMap, substitutions, positionings);
+                    complete = ShapeFallback(text, textRuns, font, bidiRuns, bidiMap, substitutions, positionings, true);
                 }
             }
 
@@ -476,7 +467,7 @@ public static partial class TextShaper
                     break;
                 }
 
-                complete = ShapeIgnoringSelectors(text, textRuns, font, bidiRuns, bidiMap, substitutions, positionings);
+                complete = ShapeFallback(text, textRuns, font, bidiRuns, bidiMap, substitutions, positionings, true);
             }
 
             if (resolverFonts is not null)
@@ -488,7 +479,7 @@ public static partial class TextShaper
                         break;
                     }
 
-                    complete = ShapeIgnoringSelectors(text, textRuns, font, bidiRuns, bidiMap, substitutions, positionings);
+                    complete = ShapeFallback(text, textRuns, font, bidiRuns, bidiMap, substitutions, positionings, true);
                 }
             }
         }
@@ -587,9 +578,7 @@ public static partial class TextShaper
     }
 
     /// <summary>
-    /// Shapes the whole text with <paramref name="font"/> as a fallback pass that ignores
-    /// presentation selectors, so a selector cluster no font answered takes the base
-    /// glyph from the first font that maps it.
+    /// Shapes the full text with one fallback font and replaces missing glyphs.
     /// </summary>
     /// <param name="text">The text to process.</param>
     /// <param name="textRuns">The ordered list of resolved text runs.</param>
@@ -598,13 +587,15 @@ public static partial class TextShaper
     /// <param name="bidiMap">A codepoint → bidi-run mapping accumulated across shaping passes.</param>
     /// <param name="substitutions">The GSUB substitution buffer to write into.</param>
     /// <param name="positionings">The GPOS positioning buffer to write into.</param>
-    /// <returns><see langword="true"/> if every codepoint mapped successfully.</returns>
-    private static bool ShapeIgnoringSelectors(ReadOnlySpan<char> text, IReadOnlyList<TextRun> textRuns, Font font, BidiRun[] bidiRuns, int[] bidiMap, ShapingBuffer substitutions, ShapingBuffer positionings)
+    /// <param name="ignoreVariationSelectors">Whether to accept the base glyph after all fonts failed to supply the requested variant.</param>
+    /// <returns><see langword="true"/> if all glyphs are available.</returns>
+    private static bool ShapeFallback(ReadOnlySpan<char> text, IReadOnlyList<TextRun> textRuns, Font font, BidiRun[] bidiRuns, int[] bidiMap, ShapingBuffer substitutions, ShapingBuffer positionings, bool ignoreVariationSelectors)
     {
         int codePointIndex = 0;
         int stringIndex = 0;
         int bidiRunIndex = 0;
-        return DoFontRun(text, textRuns[^1].End, textRuns, 0, ref codePointIndex, ref stringIndex, ref bidiRunIndex, true, font, bidiRuns, bidiMap, substitutions, positionings, true);
+        _ = PopulateAndSubstitute(text, textRuns[^1].End, textRuns, 0, ref codePointIndex, ref stringIndex, ref bidiRunIndex, font, bidiRuns, bidiMap, substitutions, ignoreVariationSelectors);
+        return positionings.TryUpdate(font, substitutions);
     }
 
     /// <summary>
@@ -919,59 +910,6 @@ public static partial class TextShaper
     }
 
     /// <summary>
-    /// Shapes a single font run — maps codepoints in <paramref name="text"/> to glyph ids using
-    /// <paramref name="font"/>, then runs GSUB substitution and GPOS positioning. Codepoints that
-    /// the font cannot map are recorded for a later fallback pass.
-    /// </summary>
-    /// <param name="text">The remaining text from the start of this font run.</param>
-    /// <param name="end">The exclusive grapheme index at the end of this font run.</param>
-    /// <param name="textRuns">The ordered list of resolved text runs.</param>
-    /// <param name="textRunIndex">The first text run to shape.</param>
-    /// <param name="codePointIndex">The running codepoint index (absolute within the original input).</param>
-    /// <param name="stringIndex">The running char index (absolute within the original input).</param>
-    /// <param name="bidiRunIndex">The running bidi run index.</param>
-    /// <param name="isFallbackRun">
-    /// <see langword="true"/> if this call is the fallback-font pass (in which case unmapped codepoints
-    /// may still emit <c>.notdef</c> glyphs).
-    /// </param>
-    /// <param name="font">The font to shape with.</param>
-    /// <param name="bidiRuns">The resolved bidi runs covering the whole input.</param>
-    /// <param name="bidiMap">A codepoint → bidi-run mapping accumulated across shaping passes.</param>
-    /// <param name="substitutions">The GSUB substitution buffer to write into.</param>
-    /// <param name="positionings">The GPOS positioning buffer to write into.</param>
-    /// <param name="ignoreVariationSelectors">
-    /// <see langword="true"/> to map a base character without regard to the presentation
-    /// its selector asks for, once no font has answered it.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> if every codepoint mapped successfully; <see langword="false"/> if any
-    /// codepoint remains unmapped (so a fallback-font pass is needed).
-    /// </returns>
-    private static bool DoFontRun(
-        ReadOnlySpan<char> text,
-        int end,
-        IReadOnlyList<TextRun> textRuns,
-        int textRunIndex,
-        ref int codePointIndex,
-        ref int stringIndex,
-        ref int bidiRunIndex,
-        bool isFallbackRun,
-        Font font,
-        BidiRun[] bidiRuns,
-        int[] bidiMap,
-        ShapingBuffer substitutions,
-        ShapingBuffer positionings,
-        bool ignoreVariationSelectors)
-    {
-        _ = PopulateAndSubstitute(text, end, textRuns, textRunIndex, ref codePointIndex, ref stringIndex, ref bidiRunIndex, font, bidiRuns, bidiMap, substitutions, ignoreVariationSelectors);
-
-        bool result = !isFallbackRun
-            ? positionings.TryAdd(font, substitutions)
-            : positionings.TryUpdate(font, substitutions);
-        return result;
-    }
-
-    /// <summary>
     /// Populates the substitution buffer from <paramref name="text"/> and runs bidi
     /// mirroring and GSUB substitution over it, leaving the shaped records in the
     /// buffer for either in-place metrics seeding or a cross-buffer seed.
@@ -1002,14 +940,17 @@ public static partial class TextShaper
         // during glyph lookup, so the per-codepoint lookahead decode is skipped.
         bool hasVariationSequences = font.FontMetrics.HasUnicodeVariationSequences;
 
-        // Shaping needs each grapheme's boundary and source slice, but not terminal
-        // width, emoji, or display flags. The boundary-only mode avoids deriving
-        // metadata that no shaping operation consumes.
-        int graphemeIndex = textRuns[textRunIndex].Start;
+        // Keep the current run until the next boundary. The fallback pass
+        // can visit every run in the paragraph.
+        int lastRunIndex = textRuns.Count - 1;
+        TextRun textRun = textRuns[textRunIndex];
+        int graphemeIndex = textRun.Start;
         int inputGroupStart = substitutions.Count;
         bool previousWasContinuation = false;
         bool previousWasRegionalIndicator = false;
         bool previousWasZeroWidthJoiner = false;
+
+        // Shaping only needs the boundaries and source text of each grapheme.
         SpanGraphemeEnumerator graphemeEnumerator = new(text, true);
         while (graphemeIndex < end && graphemeEnumerator.MoveNext())
         {
@@ -1018,9 +959,10 @@ public static partial class TextShaper
             int charIndex = 0;
 
             int previousRunIndex = textRunIndex;
-            while (textRunIndex < textRuns.Count - 1 && graphemeIndex == textRuns[textRunIndex].End)
+            while (textRunIndex < lastRunIndex && graphemeIndex == textRun.End)
             {
                 textRunIndex++;
+                textRun = textRuns[textRunIndex];
             }
 
             // Now enumerate through each codepoint in the grapheme.
@@ -1132,7 +1074,7 @@ public static partial class TextShaper
                 // sequence, so the cluster is missing for it and the selector goes with it.
                 if (followedByPresentationSelector && !ignoreVariationSelectors && !skipNextCodePoint && glyphId != 0)
                 {
-                    ColorFontSupport colorFontSupport = textRuns[textRunIndex].ColorFontSupport ?? substitutions.TextOptions.ColorFontSupport;
+                    ColorFontSupport colorFontSupport = textRun.ColorFontSupport ?? substitutions.TextOptions.ColorFontSupport;
                     if (font.FontMetrics.HasColorTable(colorFontSupport) == (following == (char)ShapingBuffer.TextPresentationSelector))
                     {
                         glyphId = 0;

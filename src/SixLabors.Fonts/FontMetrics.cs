@@ -14,8 +14,13 @@ namespace SixLabors.Fonts;
 /// </summary>
 public abstract class FontMetrics
 {
-    internal FontMetrics()
+    /// <summary>
+    /// Initializes a new instance of the <see cref="FontMetrics"/> class.
+    /// </summary>
+    /// <param name="source">The source of the font face and its tables.</param>
+    internal FontMetrics(FontSource source)
     {
+        this.Source = source;
     }
 
     /// <summary>
@@ -126,6 +131,12 @@ public abstract class FontMetrics
     /// Gets the italic angle in counter-clockwise degrees from the vertical. Zero for upright text, negative for text that leans to the right (forward).
     /// </summary>
     public abstract float ItalicAngle { get; }
+
+    /// <summary>
+    /// Gets the source shared by all variations of this face.
+    /// Each face in a font collection has its own source at its own offset.
+    /// </summary>
+    internal FontSource Source { get; }
 
     /// <summary>
     /// Attempts to get the OpenType table data for the specified tag.
@@ -392,15 +403,16 @@ public abstract class FontMetrics
     internal abstract ReadOnlySpan<float> GetNormalizedCoordinates();
 
     /// <summary>
-    /// Gets the face that supplies the glyphs and variation data.
+    /// Checks whether two instances use the same face and variation settings.
     /// </summary>
-    /// <returns>The stream metrics, or <see langword="null"/> for a font without a stream.</returns>
-    internal StreamFontMetrics? GetStreamFontMetrics()
-        => this switch
-        {
-            StreamFontMetrics stream => stream,
-            FileFontMetrics file => file.StreamFontMetrics,
-            MemoryFontMetrics memory => memory.StreamFontMetrics,
-            _ => null
-        };
+    /// <param name="other">The metrics selected for the other run.</param>
+    /// <returns>Whether both instances use the same variation of the same face.</returns>
+    internal bool HasSameVariation(FontMetrics other)
+    {
+        // Different faces can have identical coordinates at their default weights.
+        // Compare the axes only after confirming that both use the same source.
+        return ReferenceEquals(this, other)
+            || (ReferenceEquals(this.Source, other.Source)
+                && this.GetNormalizedCoordinates().SequenceEqual(other.GetNormalizedCoordinates()));
+    }
 }

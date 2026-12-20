@@ -425,9 +425,7 @@ internal static class ScriptItemizer
         {
             // An explicit weight axis and a matching run weight produce the same
             // outlines. A fallback face can still require synthetic bold.
-            if (run.UsesVariableWeight
-                && fontMetrics is StreamFontMetrics metrics
-                && metrics.HasSameVariation(run.ResolvedFont.FontMetrics))
+            if (run.UsesVariableWeight && fontMetrics.HasSameVariation(run.ResolvedFont.FontMetrics))
             {
                 return fontMetrics.Description.Weight;
             }

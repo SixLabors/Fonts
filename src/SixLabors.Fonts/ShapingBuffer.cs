@@ -167,10 +167,9 @@ internal sealed class ShapingBuffer
     private readonly ulong[] glyphIdCacheEntries = new ulong[256];
 
     /// <summary>
-    /// The font metrics instance the glyph id cache entries belong to. Populating
-    /// from a different font clears the cache before use.
+    /// The face whose character map supplied the cached glyph IDs.
     /// </summary>
-    private FontMetrics? glyphIdCacheOwner;
+    private FontSource? glyphIdCacheOwner;
 
     /// <summary>
     /// The bit offset of the packed class props word in a shaping class cache entry.
@@ -542,12 +541,8 @@ internal sealed class ShapingBuffer
     public void SetRole(ShapingBufferRole role) => this.Role = role;
 
     /// <summary>
-    /// Seeds this buffer's metrics stream in place after substitution: fetches each
-    /// glyph's metrics from <paramref name="font"/>, clears the record's feature
-    /// registration for the positioning pass, and starts the shaping bounds from the
-    /// single-axis advance. Behaviorally the in-place equivalent of
-    /// <see cref="TryAdd"/> without the cross-buffer record copy; valid only when the
-    /// buffer holds no placeholders.
+    /// Sets the initial advances for runs that share one face and contain no
+    /// placeholders. Keeps the feature masks and plans for positioning.
     /// </summary>
     /// <param name="font">The font used to resolve metrics.</param>
     /// <returns>
@@ -591,7 +586,9 @@ internal sealed class ShapingBuffer
                 ? new(0, 0, 0, glyphMetrics.AdvanceHeight)
                 : new(0, 0, glyphMetrics.AdvanceWidth, 0));
 
-            this.metrics[i] = new(font, font.Size, glyphMetrics);
+            // The face supplies the glyph. The run supplies its size and font.
+            Font runFont = textRun.ResolvedFont;
+            this.metrics[i] = new(runFont, runFont.Size, glyphMetrics);
         }
 
         return !hasFallBacks;
@@ -2010,10 +2007,12 @@ internal sealed class ShapingBuffer
     /// <returns><see langword="true"/> if a glyph was found.</returns>
     public bool TryGetGlyphId(FontMetrics fontMetrics, CodePoint codePoint, CodePoint? nextCodePoint, out ushort glyphId, out bool skipNextCodePoint)
     {
-        if (!ReferenceEquals(this.glyphIdCacheOwner, fontMetrics))
+        // All variations of a face share its character map. A change of axis
+        // values can change outlines and advances, but the glyph IDs stay valid.
+        if (!ReferenceEquals(this.glyphIdCacheOwner, fontMetrics.Source))
         {
             Array.Clear(this.glyphIdCacheEntries);
-            this.glyphIdCacheOwner = fontMetrics;
+            this.glyphIdCacheOwner = fontMetrics.Source;
         }
 
         ulong tag = GlyphIdCacheMarkerFlag
