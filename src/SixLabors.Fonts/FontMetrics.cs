@@ -14,8 +14,13 @@ namespace SixLabors.Fonts;
 /// </summary>
 public abstract class FontMetrics
 {
-    internal FontMetrics()
+    /// <summary>
+    /// Initializes a new instance of the <see cref="FontMetrics"/> class.
+    /// </summary>
+    /// <param name="source">The source of the font face and its tables.</param>
+    internal FontMetrics(FontSource source)
     {
+        this.Source = source;
     }
 
     /// <summary>
@@ -126,6 +131,12 @@ public abstract class FontMetrics
     /// Gets the italic angle in counter-clockwise degrees from the vertical. Zero for upright text, negative for text that leans to the right (forward).
     /// </summary>
     public abstract float ItalicAngle { get; }
+
+    /// <summary>
+    /// Gets the source shared by all variations of this face.
+    /// Each face in a font collection has its own source at its own offset.
+    /// </summary>
+    internal FontSource Source { get; }
 
     /// <summary>
     /// Attempts to get the OpenType table data for the specified tag.

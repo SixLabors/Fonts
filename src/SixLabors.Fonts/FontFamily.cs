@@ -234,10 +234,17 @@ public struct FontFamily : IEquatable<FontFamily>
     /// <inheritdoc/>
     public readonly bool Equals(FontFamily other)
     {
-        StringComparer comparer = StringComparerHelpers.GetCaseInsensitiveStringComparer(this.Culture);
-        return comparer.Equals(this.Name, other.Name)
-            && EqualityComparer<CultureInfo>.Default.Equals(this.Culture, other.Culture)
-            && EqualityComparer<IReadOnlyFontMetricsCollection>.Default.Equals(this.collection, other.collection);
+        if (!EqualityComparer<CultureInfo>.Default.Equals(this.Culture, other.Culture)
+            || !EqualityComparer<IReadOnlyFontMetricsCollection>.Default.Equals(this.collection, other.collection))
+        {
+            return false;
+        }
+
+        // Use the same comparison as GetHashCode. Reuse the culture's comparison
+        // rules so a change of text run does not allocate a string comparer.
+        return this.Culture is not null
+            ? this.Culture.CompareInfo.Compare(this.Name, other.Name, CompareOptions.IgnoreCase) == 0
+            : StringComparer.OrdinalIgnoreCase.Equals(this.Name, other.Name);
     }
 
     /// <inheritdoc/>

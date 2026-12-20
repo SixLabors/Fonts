@@ -19,7 +19,6 @@ namespace SixLabors.Fonts;
 internal sealed class FileFontMetrics : FontMetrics
 {
     private readonly Lazy<StreamFontMetrics> fontMetrics;
-    private readonly FontSource source;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FileFontMetrics"/> class.
@@ -47,10 +46,10 @@ internal sealed class FileFontMetrics : FontMetrics
     /// <param name="path">The filesystem path to the font.</param>
     /// <param name="offset">The offset of the font within the file.</param>
     private FileFontMetrics(FontDescription description, string path, long offset)
+        : base(FontSource.Create(path, offset))
     {
         this.Description = description;
         this.Path = path;
-        this.source = FontSource.Create(path, offset);
         this.fontMetrics = new Lazy<StreamFontMetrics>(this.LoadFont, true);
     }
 
@@ -129,11 +128,11 @@ internal sealed class FileFontMetrics : FontMetrics
 
     /// <inheritdoc/>
     public override bool TryGetTableData(Tag tag, out ReadOnlyMemory<byte> table)
-        => this.source.TryGetTableData(tag, out table);
+        => this.Source.TryGetTableData(tag, out table);
 
     /// <inheritdoc/>
     public override Stream OpenStream()
-        => this.source.OpenStream();
+        => this.Source.OpenStream();
 
     /// <inheritdoc/>
     internal override bool TryGetGlyphId(CodePoint codePoint, out ushort glyphId)
@@ -265,6 +264,6 @@ internal sealed class FileFontMetrics : FontMetrics
     private StreamFontMetrics LoadFont()
     {
         using Stream stream = this.OpenStream();
-        return StreamFontMetrics.LoadFont(stream, this.source);
+        return StreamFontMetrics.LoadFont(stream, this.Source);
     }
 }

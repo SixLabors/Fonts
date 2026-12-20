@@ -13,15 +13,18 @@ namespace SixLabors.Fonts.Tests.Fakes;
 
 internal class FakeFontInstance : StreamFontMetrics
 {
-    private static readonly FontSource SyntheticSource = new SyntheticFontSource();
-
     internal FakeFontInstance(string text)
         : this(CreateTrueTypeFontTables(text))
     {
     }
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="FakeFontInstance"/> class.
+    /// Each test face has its own character map and needs a distinct source.
+    /// </summary>
+    /// <param name="tables">The tables for this face.</param>
     internal FakeFontInstance(TrueTypeFontTables tables)
-        : base(tables, SyntheticSource)
+        : base(tables, new SyntheticFontSource())
     {
     }
 

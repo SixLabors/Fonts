@@ -94,9 +94,8 @@ internal static partial class TextLayout
             ShapedTextRun run = shapedText.Runs[info.RunIndex];
             ref readonly ShapedGlyphPosition position = ref shapedText.Positions[i];
 
-            // The shaped result carries numbers only; composition resolves the
-            // metrics instance from the owning font's cache by the same arguments
-            // shaping used, so the same instance is returned.
+            // Equivalent fonts can share a shaping plan. Resolve the display
+            // metrics with the font and paint settings of this glyph's own run.
             FontGlyphMetrics glyphMetrics = run.Font.FontMetrics.GetGlyphMetrics(
                 info.CodePoint,
                 info.GlyphId,
