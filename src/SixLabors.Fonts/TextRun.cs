@@ -122,7 +122,7 @@ public class TextRun
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ReadOnlySpan<char> Slice(ReadOnlySpan<char> text)
     {
-        ValidateRange(this.Start, this.End);
+        this.ValidateRange();
 
         // Convert grapheme indices into char indices so we can slice
         int chars = 0;
@@ -178,9 +178,14 @@ public class TextRun
         this.UsesVariableWeight = this.ResolvedFontWeight.HasValue && applied;
     }
 
+    /// <summary>
+    /// Checks the grapheme range of a run that consumes source text.
+    /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void ValidateRange(int start, int end)
+    internal void ValidateRange()
     {
+        int start = this.Start;
+        int end = this.End;
         if (start < 0 || end < 0)
         {
             throw new ArgumentOutOfRangeException($"Start '{start}' and End '{end}' must be greater or equal to zero.");

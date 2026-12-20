@@ -158,6 +158,33 @@ public sealed class Font
     internal FontStyle RequestedStyle { get; }
 
     /// <summary>
+    /// Determines whether two fonts select the same face and variation coordinates.
+    /// </summary>
+    /// <param name="other">The font selected for the next run.</param>
+    /// <returns>Whether both fonts select the same face at any point size.</returns>
+    internal bool HasSameFace(Font other)
+    {
+        if (ReferenceEquals(this, other))
+        {
+            return true;
+        }
+
+        if (this.RequestedStyle != other.RequestedStyle)
+        {
+            return false;
+        }
+
+        // Fonts created separately can share the same face. A variable face creates
+        // its own metrics for each instance, even when the axis settings are equal.
+        if (ReferenceEquals(this.FontMetrics, other.FontMetrics))
+        {
+            return true;
+        }
+
+        return this.FontMetrics.GetStreamFontMetrics()?.HasSameVariation(other.FontMetrics) == true;
+    }
+
+    /// <summary>
     /// Creates a variable-font instance at the requested weight when the font exposes a
     /// registered weight axis. Static fonts are returned unchanged.
     /// </summary>
@@ -449,14 +476,7 @@ public sealed class Font
         // If variations are specified and the base metrics supports them, create a variation instance.
         if (this.variations.Length > 0)
         {
-            StreamFontMetrics? streamMetrics = metrics switch
-            {
-                StreamFontMetrics s => s,
-                FileFontMetrics f => f.StreamFontMetrics,
-                MemoryFontMetrics m => m.StreamFontMetrics,
-                _ => null
-            };
-
+            StreamFontMetrics? streamMetrics = metrics.GetStreamFontMetrics();
             if (streamMetrics is not null)
             {
                 return streamMetrics.CreateVariationInstance(this.variations);

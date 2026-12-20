@@ -104,6 +104,13 @@ public static partial class TextShaper
 
         foreach (TextRun textRun in textRuns)
         {
+            // Resolve overlaps before checking the final range. Only a
+            // placeholder can occupy an empty range between two graphemes.
+            if (!textRun.Placeholder.HasValue)
+            {
+                textRun.ValidateRange();
+            }
+
             textRun.ResolveFontWeight(options.FontWeight);
         }
 
@@ -274,9 +281,8 @@ public static partial class TextShaper
         substitutions.SetTextRuns(textRuns);
         positionings.SetTextRuns(textRuns);
 
-        // First do multiple font runs using the individual text runs.
+        // Map text with the primary fonts before trying fallback fonts.
         bool complete = true;
-        int textRunIndex = 0;
         int codePointIndex = 0;
         int stringIndex = 0;
         int bidiRunIndex = 0;
@@ -290,7 +296,7 @@ public static partial class TextShaper
         if (textRuns.Count == 1 && !textRuns[0].Placeholder.HasValue)
         {
             TextRun onlyRun = textRuns[0];
-            int graphemeEnd = PopulateAndSubstitute(text, onlyRun.Start, textRuns, ref textRunIndex, ref codePointIndex, ref stringIndex, ref bidiRunIndex, onlyRun.ResolvedFont, bidiRuns, bidiMap, substitutions, false);
+            int graphemeEnd = PopulateAndSubstitute(text, int.MaxValue, textRuns, 0, ref codePointIndex, ref stringIndex, ref bidiRunIndex, onlyRun.ResolvedFont, bidiRuns, bidiMap, substitutions, false);
 
             if (usesDefaultTextRun)
             {
@@ -335,9 +341,7 @@ public static partial class TextShaper
                     : new(BidiCharacterType.LeftToRight, 2, codePointIndex, 0);
 
                 // Placeholder runs are inserted into the layout stream and do not consume
-                // source graphemes, source codepoints, or bidi runs. The loop position
-                // is the placeholder's own run index; the populate tracker below may
-                // lag it between runs.
+                // source graphemes, source codepoints, or bidi runs.
                 substitutions.AddPlaceholder(
                     CodePoint.ObjectReplacementChar,
                     placeholderBidiRun,
@@ -345,15 +349,21 @@ public static partial class TextShaper
                     codePointIndex);
 
                 complete &= positionings.TryAdd(textRun.ResolvedFont, substitutions);
-                textRunIndex++;
                 continue;
             }
 
+            // Map adjacent runs with the same face together. The script itemizer
+            // checks the shaping settings for both primary and fallback fonts.
+            int firstRun = runIndex;
+            runIndex = GetLastFontRunIndex(textRuns, firstRun);
+
+            // The previous pass already found the next UTF-16 offset. Continue
+            // from there instead of counting graphemes again from the start.
             if (!DoFontRun(
-                textRun.Slice(text),
-                textRun.Start,
+                text[stringIndex..],
+                textRuns[runIndex].End,
                 textRuns,
-                ref textRunIndex,
+                firstRun,
                 ref codePointIndex,
                 ref stringIndex,
                 ref bidiRunIndex,
@@ -376,15 +386,14 @@ public static partial class TextShaper
             // We do a complete run here across the whole buffer.
             foreach (Font font in fallbackFonts)
             {
-                textRunIndex = 0;
                 codePointIndex = 0;
                 stringIndex = 0;
                 bidiRunIndex = 0;
                 if (DoFontRun(
                     text,
-                    0,
+                    textRuns[^1].End,
                     textRuns,
-                    ref textRunIndex,
+                    0,
                     ref codePointIndex,
                     ref stringIndex,
                     ref bidiRunIndex,
@@ -416,15 +425,14 @@ public static partial class TextShaper
             {
                 (resolverFonts ??= []).Add(next);
 
-                textRunIndex = 0;
                 codePointIndex = 0;
                 stringIndex = 0;
                 bidiRunIndex = 0;
                 complete = DoFontRun(
                     text,
-                    0,
+                    textRuns[^1].End,
                     textRuns,
-                    ref textRunIndex,
+                    0,
                     ref codePointIndex,
                     ref stringIndex,
                     ref bidiRunIndex,
@@ -446,8 +454,15 @@ public static partial class TextShaper
             Font? previous = null;
             for (int i = 0; i < textRuns.Count && !complete; i++)
             {
+                // A placeholder supplies layout metrics only. Its font must
+                // never replace a letter when the selector has no match.
+                if (textRuns[i].Placeholder.HasValue)
+                {
+                    continue;
+                }
+
                 Font font = textRuns[i].ResolvedFont;
-                if (font != previous)
+                if (previous is null || !previous.HasSameFace(font))
                 {
                     previous = font;
                     complete = ShapeIgnoringSelectors(text, textRuns, font, bidiRuns, bidiMap, substitutions, positionings);
@@ -486,22 +501,26 @@ public static partial class TextShaper
             shaped.LogicalToShapingOrder();
         }
 
-        // Update the positions of the glyphs in the completed buffer.
-        // Each set of metrics is associated with single font and will only be updated
-        // by that font so it's safe to use a single buffer.
-        Font? lastFont = null;
+        // Position each group with the face that mapped it. A second pass
+        // with the same metrics can apply kerning twice.
+        FontMetrics? lastMetrics = null;
         for (int i = 0; i < textRuns.Count; i++)
         {
             TextRun textRun = textRuns[i];
-
-            Font font = textRun.ResolvedFont;
-            if (font == lastFont)
+            if (textRun.Placeholder.HasValue)
             {
                 continue;
             }
 
-            font.FontMetrics.UpdatePositions(shaped);
-            lastFont = font;
+            // Each group uses the first run's metrics. Across a placeholder,
+            // equivalent variable fonts can have separate metrics instances.
+            FontMetrics metrics = textRun.ResolvedFont.FontMetrics;
+            i = GetLastFontRunIndex(textRuns, i);
+            if (!ReferenceEquals(metrics, lastMetrics))
+            {
+                metrics.UpdatePositions(shaped);
+                lastMetrics = metrics;
+            }
         }
 
         foreach (Font font in fallbackFonts)
@@ -545,6 +564,29 @@ public static partial class TextShaper
     }
 
     /// <summary>
+    /// Finds the last consecutive run that can use the first run's font metrics.
+    /// </summary>
+    /// <param name="textRuns">The resolved runs in source order.</param>
+    /// <param name="index">The first run of source text.</param>
+    /// <returns>The inclusive index of the last run before a placeholder or face change.</returns>
+    private static int GetLastFontRunIndex(IReadOnlyList<TextRun> textRuns, int index)
+    {
+        Font font = textRuns[index].ResolvedFont;
+        while (index + 1 < textRuns.Count)
+        {
+            TextRun next = textRuns[index + 1];
+            if (next.Placeholder.HasValue || !font.HasSameFace(next.ResolvedFont))
+            {
+                break;
+            }
+
+            index++;
+        }
+
+        return index;
+    }
+
+    /// <summary>
     /// Shapes the whole text with <paramref name="font"/> as a fallback pass that ignores
     /// presentation selectors, so a selector cluster no font answered takes the base
     /// glyph from the first font that maps it.
@@ -559,11 +601,10 @@ public static partial class TextShaper
     /// <returns><see langword="true"/> if every codepoint mapped successfully.</returns>
     private static bool ShapeIgnoringSelectors(ReadOnlySpan<char> text, IReadOnlyList<TextRun> textRuns, Font font, BidiRun[] bidiRuns, int[] bidiMap, ShapingBuffer substitutions, ShapingBuffer positionings)
     {
-        int textRunIndex = 0;
         int codePointIndex = 0;
         int stringIndex = 0;
         int bidiRunIndex = 0;
-        return DoFontRun(text, 0, textRuns, ref textRunIndex, ref codePointIndex, ref stringIndex, ref bidiRunIndex, true, font, bidiRuns, bidiMap, substitutions, positionings, true);
+        return DoFontRun(text, textRuns[^1].End, textRuns, 0, ref codePointIndex, ref stringIndex, ref bidiRunIndex, true, font, bidiRuns, bidiMap, substitutions, positionings, true);
     }
 
     /// <summary>
@@ -882,10 +923,10 @@ public static partial class TextShaper
     /// <paramref name="font"/>, then runs GSUB substitution and GPOS positioning. Codepoints that
     /// the font cannot map are recorded for a later fallback pass.
     /// </summary>
-    /// <param name="text">The run-relative text slice to shape.</param>
-    /// <param name="start">The starting grapheme index (absolute within the original input).</param>
+    /// <param name="text">The remaining text from the start of this font run.</param>
+    /// <param name="end">The exclusive grapheme index at the end of this font run.</param>
     /// <param name="textRuns">The ordered list of resolved text runs.</param>
-    /// <param name="textRunIndex">The index of the current text run; advanced as the enumerator crosses run boundaries.</param>
+    /// <param name="textRunIndex">The first text run to shape.</param>
     /// <param name="codePointIndex">The running codepoint index (absolute within the original input).</param>
     /// <param name="stringIndex">The running char index (absolute within the original input).</param>
     /// <param name="bidiRunIndex">The running bidi run index.</param>
@@ -908,9 +949,9 @@ public static partial class TextShaper
     /// </returns>
     private static bool DoFontRun(
         ReadOnlySpan<char> text,
-        int start,
+        int end,
         IReadOnlyList<TextRun> textRuns,
-        ref int textRunIndex,
+        int textRunIndex,
         ref int codePointIndex,
         ref int stringIndex,
         ref int bidiRunIndex,
@@ -922,7 +963,7 @@ public static partial class TextShaper
         ShapingBuffer positionings,
         bool ignoreVariationSelectors)
     {
-        _ = PopulateAndSubstitute(text, start, textRuns, ref textRunIndex, ref codePointIndex, ref stringIndex, ref bidiRunIndex, font, bidiRuns, bidiMap, substitutions, ignoreVariationSelectors);
+        _ = PopulateAndSubstitute(text, end, textRuns, textRunIndex, ref codePointIndex, ref stringIndex, ref bidiRunIndex, font, bidiRuns, bidiMap, substitutions, ignoreVariationSelectors);
 
         bool result = !isFallbackRun
             ? positionings.TryAdd(font, substitutions)
@@ -935,10 +976,10 @@ public static partial class TextShaper
     /// mirroring and GSUB substitution over it, leaving the shaped records in the
     /// buffer for either in-place metrics seeding or a cross-buffer seed.
     /// </summary>
-    /// <param name="text">The run-relative text slice to shape.</param>
-    /// <param name="start">The starting grapheme index (absolute within the original input).</param>
+    /// <param name="text">The remaining text from the start of this font run.</param>
+    /// <param name="end">The exclusive grapheme index, or <see cref="int.MaxValue"/> to read all remaining text.</param>
     /// <param name="textRuns">The ordered list of resolved text runs.</param>
-    /// <param name="textRunIndex">The index of the current text run; advanced as the enumerator crosses run boundaries.</param>
+    /// <param name="textRunIndex">The first text run to shape.</param>
     /// <param name="codePointIndex">The running codepoint index (absolute within the original input).</param>
     /// <param name="stringIndex">The running char index (absolute within the original input).</param>
     /// <param name="bidiRunIndex">The running bidi run index.</param>
@@ -951,7 +992,7 @@ public static partial class TextShaper
     /// its selector asks for, once no font has answered it.
     /// </param>
     /// <returns>The exclusive grapheme index reached after consuming the text.</returns>
-    private static int PopulateAndSubstitute(ReadOnlySpan<char> text, int start, IReadOnlyList<TextRun> textRuns, ref int textRunIndex, ref int codePointIndex, ref int stringIndex, ref int bidiRunIndex, Font font, BidiRun[] bidiRuns, int[] bidiMap, ShapingBuffer substitutions, bool ignoreVariationSelectors)
+    private static int PopulateAndSubstitute(ReadOnlySpan<char> text, int end, IReadOnlyList<TextRun> textRuns, int textRunIndex, ref int codePointIndex, ref int stringIndex, ref int bidiRunIndex, Font font, BidiRun[] bidiRuns, int[] bidiMap, ShapingBuffer substitutions, bool ignoreVariationSelectors)
     {
         // For each run we start with a fresh substitution buffer to avoid
         // overwriting the glyph ids.
@@ -964,18 +1005,19 @@ public static partial class TextShaper
         // Shaping needs each grapheme's boundary and source slice, but not terminal
         // width, emoji, or display flags. The boundary-only mode avoids deriving
         // metadata that no shaping operation consumes.
-        int graphemeIndex = start;
+        int graphemeIndex = textRuns[textRunIndex].Start;
         int inputGroupStart = substitutions.Count;
         bool previousWasContinuation = false;
         bool previousWasRegionalIndicator = false;
         bool previousWasZeroWidthJoiner = false;
         SpanGraphemeEnumerator graphemeEnumerator = new(text, true);
-        while (graphemeEnumerator.MoveNext())
+        while (graphemeIndex < end && graphemeEnumerator.MoveNext())
         {
             ReadOnlySpan<char> grapheme = graphemeEnumerator.CurrentSpan;
             int graphemeCodePointIndex = 0;
             int charIndex = 0;
 
+            int previousRunIndex = textRunIndex;
             while (textRunIndex < textRuns.Count - 1 && graphemeIndex == textRuns[textRunIndex].End)
             {
                 textRunIndex++;
@@ -1029,7 +1071,10 @@ public static partial class TextShaper
                     // invisible tag sequences used by emoji subregion flags.
                     || value is >= 0xE0020 and <= 0xE007F;
 
-                if (!isContinuation)
+                // Keep the new run's source index until the itemizer has checked
+                // its style. A joiner at the end of the previous run can otherwise
+                // assign the previous style to the next grapheme.
+                if (!isContinuation || (graphemeCodePointIndex == 0 && previousRunIndex != textRunIndex))
                 {
                     // The preceding group is now complete. Combine its exact input
                     // starts once, before GSUB can move or expand any of its records.

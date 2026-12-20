@@ -625,6 +625,21 @@ internal partial class StreamFontMetrics : FontMetrics
             : [];
 
     /// <summary>
+    /// Checks whether two instances use the same face and variation settings.
+    /// </summary>
+    /// <param name="other">The metrics selected for the other run.</param>
+    /// <returns>Whether both instances use the same variation of the same face.</returns>
+    public bool HasSameVariation(FontMetrics other)
+    {
+        // Each variation shares its source with the base face. Different faces
+        // can have identical coordinates, especially at their default weights.
+        StreamFontMetrics? metrics = other.GetStreamFontMetrics();
+        return metrics is not null
+            && ReferenceEquals(this.source, metrics.source)
+            && this.GetNormalizedCoordinates().SequenceEqual(metrics.GetNormalizedCoordinates());
+    }
+
+    /// <summary>
     /// Creates a new <see cref="StreamFontMetrics"/> instance that shares all immutable table data
     /// with this instance but uses a new <see cref="GlyphVariationProcessor"/> initialized
     /// to the specified variation axis settings.

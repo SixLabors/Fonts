@@ -1443,6 +1443,273 @@ public class TextLayoutTests
     }
 
     /// <summary>
+    /// A placeholder must separate the letters even when a fallback face supplies both glyphs.
+    /// </summary>
+    [Fact]
+    public void TextPlaceholder_PreventsFallbackLigature()
+    {
+        Font font = TestFonts.GetFont(TestFonts.OpenSansFile, 32);
+        Font arabic = TestFonts.GetFont(TestFonts.ArabicFontFile, 32);
+        TextOptions options = new(font)
+        {
+            FallbackFontFamilies = [arabic.Family],
+            TextRuns = [new TextRun { Start = 1, End = 1, Placeholder = new(40, 24, TextPlaceholderAlignment.Baseline, 18) }]
+        };
+
+        // Lam and alef normally form one glyph. The inline object interrupts the pair.
+        ReadOnlySpan<GlyphMetrics> glyphs = TextMeasurer.GetGlyphMetrics("لا", options).Span;
+        Assert.Equal(3, glyphs.Length);
+        Assert.Equal(CodePoint.ObjectReplacementChar, glyphs[1].CodePoint);
+    }
+
+    /// <summary>
+    /// An invalid range must fail even when the adjacent run uses the same font.
+    /// </summary>
+    [Fact]
+    public void CompatibleTextRuns_RejectNegativeStart()
+    {
+        TextOptions options = new(CreateFont("AB"))
+        {
+            TextRuns = [new TextRun { Start = -1, End = 1 }]
+        };
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => TextMeasurer.MeasureAdvance("AB", options));
+    }
+
+    /// <summary>
+    /// A trailing joiner must not transfer the first run's size to a separate grapheme.
+    /// </summary>
+    [Fact]
+    public void DifferentTextRunSizes_KeepSizeAfterJoiner()
+    {
+        FontFamily family = new FontCollection().Add(TestFonts.OpenSansFile);
+        TextOptions options = new(family.CreateFont(32))
+        {
+            TextRuns = [new TextRun { Start = 1, End = 2, Font = family.CreateFont(48) }]
+        };
+
+        GlyphRenderer renderer = new();
+        TextRenderer.RenderTo(renderer, "A\u200D©", options);
+        Assert.Equal(48F, Assert.Single(renderer.GlyphKeys, glyph => glyph.GraphemeIndex == 1).PointSize);
+    }
+
+    /// <summary>
+    /// A decoration can change inside a word without changing its glyphs or their positions.
+    /// </summary>
+    /// <param name="text">The text to shape across the run boundary.</param>
+    [Theory]
+    [InlineData("بب")]
+    [InlineData("لا")]
+    [InlineData("AV")]
+    public void CompatibleTextRuns_PreserveShaping(string text)
+    {
+        FontFamily family = new FontCollection().Add(TestFonts.ArabicFontFile);
+        TextOptions options = new(family.CreateFont(32));
+        ReadOnlySpan<GlyphMetrics> expected = TextMeasurer.GetGlyphMetrics(text, options).Span;
+
+        // The same face and size can come from a different Font instance.
+        options.TextRuns =
+        [
+            new TextRun
+            {
+                Start = 1,
+                End = 2,
+                Font = family.CreateFont(32),
+                FontWeight = FontWeight.Normal,
+                TextDecorations = TextDecorations.Underline
+            }
+        ];
+
+        ReadOnlySpan<GlyphMetrics> actual = TextMeasurer.GetGlyphMetrics(text, options).Span;
+        Assert.Equal(expected.Length, actual.Length);
+        for (int i = 0; i < expected.Length; i++)
+        {
+            Assert.Equal(expected[i].GlyphId, actual[i].GlyphId);
+            Assert.Equal(expected[i].Advance, actual[i].Advance);
+            Assert.Equal(expected[i].Bounds, actual[i].Bounds);
+            Assert.Equal(expected[i].GraphemeIndex, actual[i].GraphemeIndex);
+        }
+    }
+
+    /// <summary>
+    /// A placeholder's font cannot supply the base glyph for a missing presentation.
+    /// </summary>
+    [Fact]
+    public void TextPlaceholder_KeepsTextFontWhenIgnoringSelector()
+    {
+        Font font = TestFonts.GetFont(TestFonts.RobotoFlex, 32);
+        TextRun placeholder = new()
+        {
+            Start = 0,
+            End = 0,
+            Font = TestFonts.GetFont(TestFonts.OpenSansFile, 32),
+            Placeholder = new(40, 24, TextPlaceholderAlignment.Baseline, 18)
+        };
+
+        // Neither font supplies an emoji form. The base letter belongs to the text run.
+        TextOptions options = new(font) { TextRuns = [placeholder] };
+        ReadOnlySpan<GlyphMetrics> glyphs = TextMeasurer.GetGlyphMetrics("A\uFE0F", options).Span;
+        Assert.Equal(font.Family, glyphs[1].Font.Family);
+    }
+
+    /// <summary>
+    /// An inline object before the pair must leave the pair's kerning intact.
+    /// </summary>
+    [Fact]
+    public void TextPlaceholder_PreservesVariableFontKerning()
+    {
+        Font font = TestFonts.GetFont(TestFonts.RobotoFlex, 32);
+        TextOptions options = new(font) { FontWeight = FontWeight.Bold };
+        FontRectangle expected = TextMeasurer.MeasureAdvance("AV", options);
+        options.TextRuns = [new TextRun { Start = 0, End = 0, Placeholder = new(40, 24, TextPlaceholderAlignment.Baseline, 18) }];
+
+        Assert.Equal(expected.Width + 40, TextMeasurer.MeasureAdvance("AV", options).Width, 0.01F);
+    }
+
+    /// <summary>
+    /// An explicit request for the default weight keeps the kerning of the base face.
+    /// </summary>
+    [Fact]
+    public void CompatibleTextRuns_DefaultWeightMatchesBaseFace()
+    {
+        FontFamily family = new FontCollection().Add(TestFonts.RobotoFlex);
+        TextOptions options = new(family.CreateFont(32));
+        FontRectangle expected = TextMeasurer.MeasureAdvance("AV", options);
+        options.TextRuns = [new TextRun { Start = 1, End = 2, FontWeight = FontWeight.Normal }];
+
+        Assert.Equal(expected, TextMeasurer.MeasureAdvance("AV", options));
+    }
+
+    /// <summary>
+    /// Resolving the same variable weight separately for two runs must preserve kerning.
+    /// </summary>
+    [Fact]
+    public void CompatibleTextRuns_PreserveVariableFontKerning()
+    {
+        Font font = TestFonts.GetFont(TestFonts.RobotoFlex, 32);
+        TextOptions options = new(font) { FontWeight = FontWeight.Bold };
+        FontRectangle expected = TextMeasurer.MeasureAdvance("AV", options);
+        options.TextRuns = [new TextRun { Start = 1, End = 2, TextDecorations = TextDecorations.Underline }];
+
+        Assert.Equal(expected, TextMeasurer.MeasureAdvance("AV", options));
+    }
+
+    /// <summary>
+    /// An explicit weight axis and the same run weight must give the same kerning.
+    /// </summary>
+    [Fact]
+    public void CompatibleTextRuns_ExplicitVariationMatchesRunWeight()
+    {
+        Font font = TestFonts.GetFont(TestFonts.RobotoFlex, 32);
+        Font bold = new(font, new FontVariation(KnownVariationAxes.Weight, (int)FontWeight.Bold));
+        TextOptions options = new(bold);
+        FontRectangle expected = TextMeasurer.MeasureAdvance("AV", options);
+        options.TextRuns = [new TextRun { Start = 1, End = 2, FontWeight = FontWeight.Bold }];
+
+        Assert.Equal(expected, TextMeasurer.MeasureAdvance("AV", options));
+    }
+
+    /// <summary>
+    /// A ligature uses the style of its first logical grapheme even when shaping reverses the input.
+    /// </summary>
+    /// <param name="text">The letters of the ligature in logical order.</param>
+    /// <param name="direction">The direction forced for the two letters.</param>
+    [Theory]
+    [InlineData("لا", TextDirection.RightToLeft)]
+    [InlineData("ال", TextDirection.LeftToRight)]
+    public void CompatibleTextRuns_LigatureUsesFirstLogicalRun(string text, TextDirection direction)
+    {
+        Font font = TestFonts.GetFont(TestFonts.ArabicFontFile, 32);
+        TextRun first = new() { Start = 0, End = 1, TextDecorations = TextDecorations.Underline };
+        TextOptions options = new(font)
+        {
+            TextDirection = direction,
+            TextBidiMode = TextBidiMode.Override,
+            TextRuns = [first]
+        };
+
+        GlyphRenderer renderer = new();
+        TextRenderer.RenderTo(renderer, text, options);
+        Assert.Same(first, Assert.Single(renderer.GlyphKeys).TextRun);
+    }
+
+    /// <summary>
+    /// The Arabic fallback face must join both letters and retain the decoration on the second.
+    /// </summary>
+    [Fact]
+    public void CompatibleTextRuns_PreserveFallbackAndDecoration()
+    {
+        Font font = TestFonts.GetFont(TestFonts.OpenSansFile, 32);
+        Font arabic = TestFonts.GetFont(TestFonts.ArabicFontFile, 32);
+        TextRun second = new() { Start = 1, End = 2, TextDecorations = TextDecorations.Underline };
+        TextOptions options = new(font)
+        {
+            FallbackFontFamilies = [arabic.Family],
+            TextRuns = [second]
+        };
+
+        GlyphRenderer expected = new();
+        TextRenderer.RenderTo(expected, "بب", new TextOptions(arabic));
+        GlyphRenderer actual = new();
+        TextRenderer.RenderTo(actual, "بب", options);
+
+        // Visual order is right to left. The run belongs to the logical grapheme.
+        Assert.Equal(2, actual.GlyphKeys.Count);
+        for (int i = 0; i < actual.GlyphKeys.Count; i++)
+        {
+            GlyphRendererParameters glyph = actual.GlyphKeys[i];
+            Assert.Equal(expected.GlyphKeys[i].GlyphId, glyph.GlyphId);
+            Assert.Equal(glyph.GraphemeIndex == 1, ReferenceEquals(second, glyph.TextRun));
+        }
+    }
+
+    /// <summary>
+    /// A shared fallback face must keep the italic style of the second letter.
+    /// </summary>
+    [Fact]
+    public void DifferentTextRunStyles_KeepSeparateGlyphsWithFallback()
+    {
+        Font font = TestFonts.GetFont(TestFonts.OpenSansFile, 32);
+        Font arabic = TestFonts.GetFont(TestFonts.ArabicFontFile, 32);
+        TextRun italic = new() { Start = 1, End = 2, Font = new Font(font, FontStyle.Italic) };
+        TextOptions options = new(font)
+        {
+            FallbackFontFamilies = [arabic.Family],
+            TextRuns = [italic]
+        };
+
+        // The fallback face normally joins lam and alef into one glyph.
+        // The renderer needs a separate glyph to slant only the alef.
+        GlyphRenderer renderer = new();
+        TextRenderer.RenderTo(renderer, "لا", options);
+
+        Assert.Equal(2, renderer.GlyphKeys.Count);
+        Assert.Same(italic, Assert.Single(renderer.GlyphKeys, glyph => glyph.GraphemeIndex == 1).TextRun);
+    }
+
+    /// <summary>
+    /// A change of font size prevents lam and alef from forming one glyph.
+    /// </summary>
+    [Fact]
+    public void DifferentTextRunSizes_KeepSeparateGlyphs()
+    {
+        FontFamily family = new FontCollection().Add(TestFonts.ArabicFontFile);
+        TextOptions options = new(family.CreateFont(32))
+        {
+            TextRuns = [new TextRun { Start = 1, End = 2, Font = family.CreateFont(48) }]
+        };
+
+        GlyphRenderer renderer = new();
+        TextRenderer.RenderTo(renderer, "لا", options);
+
+        Assert.Equal(2, renderer.GlyphKeys.Count);
+        foreach (GlyphRendererParameters glyph in renderer.GlyphKeys)
+        {
+            Assert.Equal(glyph.GraphemeIndex == 0 ? 32F : 48F, glyph.PointSize);
+        }
+    }
+
+    /// <summary>
     /// Verifies that mixed vertical page orientation does not disable Arabic joining substitutions.
     /// </summary>
     /// <param name="layoutMode">The mixed vertical page layout to measure.</param>

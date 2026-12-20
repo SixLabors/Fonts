@@ -1017,6 +1017,10 @@ internal sealed class ShapingBuffer
             items[i].CodePointIndex = source.CodePointIndex;
             items[i].StringIndex = source.StringIndex;
             items[i].GraphemeIndex = source.GraphemeIndex;
+
+            // The surviving glyph can move during substitution. Keep the style
+            // of the first logical grapheme with the cluster's source indices.
+            items[i].TextRunIndex = source.TextRunIndex;
         }
     }
 
@@ -1789,7 +1793,10 @@ internal sealed class ShapingBuffer
                 ? new(0, 0, 0, glyphMetrics.AdvanceHeight)
                 : new(0, 0, glyphMetrics.AdvanceWidth, 0));
 
-            this.metrics[this.Count - 1] = new(font, font.Size, glyphMetrics);
+            // The face supplies the metrics. The run owns the font and point
+            // size that layout uses to render this glyph.
+            Font runFont = sourceRun.ResolvedFont;
+            this.metrics[this.Count - 1] = new(runFont, runFont.Size, glyphMetrics);
         }
 
         return !hasFallBacks;
@@ -1915,14 +1922,20 @@ internal sealed class ShapingBuffer
             // Multiple glyphs can survive at the same source codepoint index. Walk back to
             // include every primary-font result at the replacement boundary, then
             // extend through indices consumed by the fallback substitution.
+            // A placeholder shares the following letter's source index. The
+            // fallback font replaces the letter and must leave the object intact.
             int destinationStart = i;
-            while (destinationStart > 0 && this.data[destinationStart - 1].CodePointIndex == codePointIndex)
+            while (destinationStart > 0
+                && this.data[destinationStart - 1].CodePointIndex == codePointIndex
+                && !this.data[destinationStart - 1].IsPlaceholder)
             {
                 destinationStart--;
             }
 
             int destinationEnd = destinationStart;
-            while (destinationEnd < this.Count && this.data[destinationEnd].CodePointIndex < replacementLimit)
+            while (destinationEnd < this.Count
+                && this.data[destinationEnd].CodePointIndex < replacementLimit
+                && !this.data[destinationEnd].IsPlaceholder)
             {
                 destinationEnd++;
             }

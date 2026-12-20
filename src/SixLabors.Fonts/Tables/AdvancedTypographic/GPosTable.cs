@@ -233,7 +233,7 @@ internal class GPosTable : Table
                     break;
                 }
 
-                if (!run.TryInclude(buffer, ni))
+                if (!run.TryInclude(buffer, fontMetrics, ni))
                 {
                     break;
                 }

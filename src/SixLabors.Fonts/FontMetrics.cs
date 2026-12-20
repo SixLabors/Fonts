@@ -390,4 +390,17 @@ public abstract class FontMetrics
     /// </summary>
     /// <returns>The normalized coordinates, or an empty span.</returns>
     internal abstract ReadOnlySpan<float> GetNormalizedCoordinates();
+
+    /// <summary>
+    /// Gets the face that supplies the glyphs and variation data.
+    /// </summary>
+    /// <returns>The stream metrics, or <see langword="null"/> for a font without a stream.</returns>
+    internal StreamFontMetrics? GetStreamFontMetrics()
+        => this switch
+        {
+            StreamFontMetrics stream => stream,
+            FileFontMetrics file => file.StreamFontMetrics,
+            MemoryFontMetrics memory => memory.StreamFontMetrics,
+            _ => null
+        };
 }
