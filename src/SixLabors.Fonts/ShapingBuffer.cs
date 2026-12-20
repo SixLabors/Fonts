@@ -180,10 +180,9 @@ internal sealed class ShapingBuffer
     private readonly ulong[] glyphIdCacheEntries = new ulong[256];
 
     /// <summary>
-    /// The font metrics instance the glyph id cache entries belong to. Populating
-    /// from a different font clears the cache before use.
+    /// The face whose character map supplied the cached glyph IDs.
     /// </summary>
-    private FontMetrics? glyphIdCacheOwner;
+    private FontSource? glyphIdCacheOwner;
 
     /// <summary>
     /// The bit offset of the packed class props word in a shaping class cache entry.
@@ -579,21 +578,26 @@ internal sealed class ShapingBuffer
     public void AddShapedSpanEnd(int end) => this.shapedSpanEnds.Add(end);
 
     /// <summary>
-    /// Sets the limits and reserves space for the mapped glyphs.
+    /// Assigns the text runs, sets the shaping limits and reserves space for the mapped glyphs.
     /// </summary>
+    /// <param name="textRuns">The resolved runs in source order.</param>
     /// <param name="codePointCount">The number of code points in the source text.</param>
-    public void SetShapingLimits(int codePointCount)
+    public void SetTextRuns(IReadOnlyList<TextRun> textRuns, int codePointCount)
     {
+        this.TextRuns = textRuns;
         this.MaxShapingGlyphCount = AdvancedTypographicUtils.GetMaxAllowableShapingCollectionCount(codePointCount);
         this.remainingSubstitutionOperations = AdvancedTypographicUtils.GetMaxAllowableShapingOperationsCount(codePointCount);
         this.remainingPositioningOperations = this.remainingSubstitutionOperations;
 
-        // Each source character can supply one mapped glyph. An inline
-        // placeholder supplies a glyph and does not consume a character.
+        // Each primary font uses its run index. Fallback fonts follow the primary
+        // fonts. Count inline objects here because each adds a glyph without a code point.
+        this.fonts.Clear();
         int capacity = codePointCount;
-        for (int i = 0; i < this.TextRuns.Count; i++)
+        for (int i = 0; i < textRuns.Count; i++)
         {
-            if (this.TextRuns[i].Placeholder.HasValue)
+            TextRun run = textRuns[i];
+            this.fonts.Add(run.ResolvedFont);
+            if (run.Placeholder.HasValue)
             {
                 capacity++;
             }
@@ -657,24 +661,6 @@ internal sealed class ShapingBuffer
     public ref GlyphShapingPosition PositionAt(int index) => ref this.positions[index];
 
     /// <summary>
-    /// Assigns the text runs before the buffer receives its first glyph.
-    /// Each glyph stores an index into this list.
-    /// </summary>
-    /// <param name="textRuns">The resolved text runs covering the input.</param>
-    public void SetTextRuns(IReadOnlyList<TextRun> textRuns)
-    {
-        this.TextRuns = textRuns;
-
-        // Put the font of each text run at the index of that run.
-        // A glyph that has no fallback font then uses its text run index as its font index.
-        this.fonts.Clear();
-        for (int i = 0; i < textRuns.Count; i++)
-        {
-            this.fonts.Add(textRuns[i].ResolvedFont);
-        }
-    }
-
-    /// <summary>
     /// Gets the font at an index. See <see cref="GlyphShapingData.FontIndex"/>.
     /// </summary>
     /// <param name="index">The font index of a glyph.</param>
@@ -709,47 +695,54 @@ internal sealed class ShapingBuffer
     public void SetRole(ShapingBufferRole role) => this.Role = role;
 
     /// <summary>
-    /// Seeds the metrics and natural advances for a nonempty span after
-    /// substitution. All glyphs in the span belong to the same text run.
+    /// Seeds the metrics and natural advances for a nonempty span after substitution.
+    /// A span can contain several text runs with the same shaping settings.
     /// </summary>
-    /// <param name="font">The font used to shape the span.</param>
+    /// <param name="fontMetrics">The metrics that the shaping plan uses to position the glyphs.</param>
     /// <param name="start">The first glyph in the span.</param>
-    public void SeedMetricsInPlace(Font font, int start)
+    public void SeedMetricsInPlace(FontMetrics fontMetrics, int start)
     {
-        FontMetrics fontMetrics = font.FontMetrics;
         LayoutMode layoutMode = this.TextOptions.LayoutMode;
-        TextRun textRun = this.TextRuns[this.data[start].TextRunIndex];
-        TextAttributes textAttributes = textRun.TextAttributes;
-        TextDecorations textDecorations = textRun.TextDecorations;
-        ColorFontSupport colorFontSupport = textRun.ColorFontSupport ?? this.TextOptions.ColorFontSupport;
-        FontPalette? fontPalette = textRun.FontPalette ?? this.TextOptions.FontPalette;
         uint verticalMask = ShapePlanFeatures.VerticalFeatureMask;
 
         int end = this.SpanEnd;
-        for (int i = start; i < end; i++)
+        int i = start;
+        while (i < end)
         {
-            ref GlyphShapingData slot = ref this.data[i];
-            CodePoint codePoint = slot.CodePoint;
-            bool isVertical = AdvancedTypographicUtils.IsVerticalGlyph(codePoint, layoutMode)
-                || (slot.AppliedFeatureMask & verticalMask) != 0;
+            // Substitution can change the number and order of the glyphs. Read the
+            // run from the surviving glyph so each run keeps its own paint settings.
+            int runIndex = this.data[i].TextRunIndex;
+            TextRun textRun = this.TextRuns[runIndex];
+            Font font = this.GetFont(this.data[i].FontIndex);
+            ColorFontSupport colorFontSupport = textRun.ColorFontSupport ?? this.TextOptions.ColorFontSupport;
+            FontPalette? fontPalette = textRun.FontPalette ?? this.TextOptions.FontPalette;
 
-            FontGlyphMetrics glyphMetrics = this.GetGlyphMetrics(
-                fontMetrics,
-                codePoint,
-                slot.GlyphId,
-                textAttributes,
-                textDecorations,
-                layoutMode,
-                colorFontSupport,
-                fontPalette);
+            do
+            {
+                ref GlyphShapingData slot = ref this.data[i];
+                CodePoint codePoint = slot.CodePoint;
+                bool isVertical = AdvancedTypographicUtils.IsVerticalGlyph(codePoint, layoutMode)
+                    || (slot.AppliedFeatureMask & verticalMask) != 0;
 
-            // The substitution plan already registered this glyph's positioning
-            // features. Keep those masks and seed only its geometry and metrics.
-            this.positions[i] = new(isVertical
-                ? new(0, 0, 0, glyphMetrics.AdvanceHeight)
-                : new(0, 0, glyphMetrics.AdvanceWidth, 0));
+                FontGlyphMetrics glyphMetrics = this.GetGlyphMetrics(
+                    fontMetrics,
+                    codePoint,
+                    slot.GlyphId,
+                    textRun.TextAttributes,
+                    textRun.TextDecorations,
+                    layoutMode,
+                    colorFontSupport,
+                    fontPalette);
 
-            this.metrics[i] = new(font, glyphMetrics);
+                // Keep the positioning features that substitution assigned to this glyph.
+                this.positions[i] = new(isVertical
+                    ? new(0, 0, 0, glyphMetrics.AdvanceHeight)
+                    : new(0, 0, glyphMetrics.AdvanceWidth, 0));
+
+                this.metrics[i] = new(font, glyphMetrics);
+                i++;
+            }
+            while (i < end && this.data[i].TextRunIndex == runIndex);
         }
     }
 
@@ -1140,7 +1133,7 @@ internal sealed class ShapingBuffer
     }
 
     /// <summary>
-    /// Assigns the earliest stored input starts to every record in a shaping range.
+    /// Assigns the first logical input and its style to the combined cluster.
     /// </summary>
     /// <param name="startIndex">The first record in the range.</param>
     /// <param name="endIndex">The first record after the range.</param>
@@ -1186,6 +1179,11 @@ internal sealed class ShapingBuffer
             glyph.CodePointIndex = source.CodePointIndex;
             glyph.StringIndex = source.StringIndex;
             glyph.GraphemeIndex = source.GraphemeIndex;
+
+            // A ligature can survive in a different slot after reordering.
+            // Keep its paint with the start of the cluster in the source text.
+            glyph.TextRunIndex = source.TextRunIndex;
+            glyph.FontIndex = source.FontIndex;
         }
     }
 
@@ -1637,11 +1635,12 @@ internal sealed class ShapingBuffer
     /// <returns><see langword="true"/> if a glyph was found.</returns>
     public bool TryGetGlyphId(FontMetrics fontMetrics, CodePoint codePoint, CodePoint? nextCodePoint, out ushort glyphId, out bool skipNextCodePoint)
     {
-        // Glyph IDs and variation mappings are local to one face.
-        if (!ReferenceEquals(this.glyphIdCacheOwner, fontMetrics))
+        // All variations of a face share its character map. A change of axis
+        // values can change outlines and advances, but the glyph IDs stay valid.
+        if (!ReferenceEquals(this.glyphIdCacheOwner, fontMetrics.Source))
         {
             Array.Clear(this.glyphIdCacheEntries);
-            this.glyphIdCacheOwner = fontMetrics;
+            this.glyphIdCacheOwner = fontMetrics.Source;
         }
 
         // Each entry holds the current codepoint in bits 0–20 and the next

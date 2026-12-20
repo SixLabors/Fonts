@@ -158,6 +158,36 @@ public sealed class Font
     internal FontStyle RequestedStyle { get; }
 
     /// <summary>
+    /// Determines whether two fonts select the same face and variation coordinates.
+    /// </summary>
+    /// <param name="other">The font selected for the next run.</param>
+    /// <returns>Whether both fonts select the same face at any point size.</returns>
+    internal bool HasSameFace(Font other)
+    {
+        if (ReferenceEquals(this, other))
+        {
+            return true;
+        }
+
+        if (this.RequestedStyle != other.RequestedStyle)
+        {
+            return false;
+        }
+
+        FontMetrics first = this.FontMetrics;
+        FontMetrics second = other.FontMetrics;
+        if (ReferenceEquals(first, second))
+        {
+            return true;
+        }
+
+        // A variable face creates separate metrics for each instance. Only compare
+        // the axes after confirming that both instances use the same face.
+        return ReferenceEquals(first.Source, second.Source)
+            && first.GetNormalizedCoordinates().SequenceEqual(second.GetNormalizedCoordinates());
+    }
+
+    /// <summary>
     /// Creates a variable-font instance at the requested weight when the font exposes a
     /// registered weight axis. Static fonts are returned unchanged.
     /// </summary>
