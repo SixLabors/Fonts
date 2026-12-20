@@ -163,7 +163,7 @@ internal class GSubTable : Table
             // Choose a shaper based on the script.
             // This determines which features to apply to which glyphs.
             int index = i;
-            ScriptItemizer.ShapingRun run = ScriptItemizer.ReadRun(buffer, ref i, maxCount, out int count);
+            ScriptItemizer.ShapingRun run = ScriptItemizer.ReadRun(buffer, fontMetrics, ref i, maxCount, out int count);
 
             // A font holds its lookups in the horizontal direction of the script.
             // When that direction is not the resolved direction of the run, put

@@ -36,7 +36,6 @@ internal partial class StreamFontMetrics : FontMetrics
     private readonly ConcurrentDictionary<(int CodePoint, ushort Id, TextAttributes Attributes, ColorFontSupport ColorSupport, bool IsVerticalLayout, FontPalette? Palette), FontGlyphMetrics> glyphCache;
     private readonly ConcurrentDictionary<(int CodePoint, int NextCodePoint), (bool Success, ushort GlyphId, bool SkipNextCodePoint)> glyphIdCache;
     private readonly ConcurrentDictionary<ushort, (bool Success, CodePoint CodePoint)> codePointCache;
-    private readonly FontSource source;
     private SvgGlyphSource? svgGlyphSource;
     private readonly FontDescription description;
     private readonly HorizontalMetrics horizontalMetrics;
@@ -66,6 +65,7 @@ internal partial class StreamFontMetrics : FontMetrics
     /// <param name="source">The source used to retrieve table data for this face.</param>
     /// <param name="glyphVariationProcessor">An optional glyph variation processor for handling variable fonts.</param>
     public StreamFontMetrics(TrueTypeFontTables tables, FontSource source, GlyphVariationProcessor? glyphVariationProcessor = null)
+        : base(source)
     {
         this.trueTypeFontTables = tables;
         this.outlineType = OutlineType.TrueType;
@@ -74,7 +74,6 @@ internal partial class StreamFontMetrics : FontMetrics
         this.glyphIdCache = new();
         this.codePointCache = new();
         this.glyphCache = new();
-        this.source = source;
 
         (HorizontalMetrics HorizontalMetrics, VerticalMetrics VerticalMetrics) metrics = this.Initialize(tables);
         this.horizontalMetrics = metrics.HorizontalMetrics;
@@ -90,6 +89,7 @@ internal partial class StreamFontMetrics : FontMetrics
     /// <param name="source">The source used to retrieve table data for this face.</param>
     /// <param name="glyphVariationProcessor">An optional glyph variation processor for handling variable fonts.</param>
     public StreamFontMetrics(CompactFontTables tables, FontSource source, GlyphVariationProcessor? glyphVariationProcessor = null)
+        : base(source)
     {
         this.compactFontTables = tables;
         this.outlineType = OutlineType.CFF;
@@ -98,7 +98,6 @@ internal partial class StreamFontMetrics : FontMetrics
         this.glyphIdCache = new();
         this.codePointCache = new();
         this.glyphCache = new();
-        this.source = source;
 
         (HorizontalMetrics HorizontalMetrics, VerticalMetrics VerticalMetrics) metrics = this.Initialize(tables);
         this.horizontalMetrics = metrics.HorizontalMetrics;
@@ -117,6 +116,7 @@ internal partial class StreamFontMetrics : FontMetrics
         ConcurrentDictionary<ushort, (bool Success, CodePoint CodePoint)> sharedCodePointCache,
         SvgGlyphSource? svgGlyphSource,
         FontSource source)
+        : base(source)
     {
         this.trueTypeFontTables = tables;
         this.outlineType = OutlineType.TrueType;
@@ -126,7 +126,6 @@ internal partial class StreamFontMetrics : FontMetrics
         this.codePointCache = sharedCodePointCache;
         this.glyphCache = new();
         this.svgGlyphSource = svgGlyphSource;
-        this.source = source;
 
         (HorizontalMetrics HorizontalMetrics, VerticalMetrics VerticalMetrics) metrics = this.Initialize(tables);
         this.horizontalMetrics = metrics.HorizontalMetrics;
@@ -147,6 +146,7 @@ internal partial class StreamFontMetrics : FontMetrics
         ConcurrentDictionary<ushort, (bool Success, CodePoint CodePoint)> sharedCodePointCache,
         SvgGlyphSource? svgGlyphSource,
         FontSource source)
+        : base(source)
     {
         this.compactFontTables = tables;
         this.outlineType = OutlineType.CFF;
@@ -156,7 +156,6 @@ internal partial class StreamFontMetrics : FontMetrics
         this.codePointCache = sharedCodePointCache;
         this.glyphCache = new();
         this.svgGlyphSource = svgGlyphSource;
-        this.source = source;
 
         (HorizontalMetrics HorizontalMetrics, VerticalMetrics VerticalMetrics) metrics = this.Initialize(tables);
         this.horizontalMetrics = metrics.HorizontalMetrics;
@@ -242,11 +241,11 @@ internal partial class StreamFontMetrics : FontMetrics
 
     /// <inheritdoc/>
     public override bool TryGetTableData(Tag tag, out ReadOnlyMemory<byte> table)
-        => this.source.TryGetTableData(tag, out table);
+        => this.Source.TryGetTableData(tag, out table);
 
     /// <inheritdoc/>
     public override Stream OpenStream()
-        => this.source.OpenStream();
+        => this.Source.OpenStream();
 
     /// <inheritdoc/>
     internal override bool TryGetGlyphId(CodePoint codePoint, out ushort glyphId)
@@ -680,7 +679,7 @@ internal partial class StreamFontMetrics : FontMetrics
                 tables.Cvar,
                 userCoordinates);
 
-            return new StreamFontMetrics(tables, processor, this.glyphIdCache, this.codePointCache, this.svgGlyphSource, this.source);
+            return new StreamFontMetrics(tables, processor, this.glyphIdCache, this.codePointCache, this.svgGlyphSource, this.Source);
         }
         else
         {
@@ -696,7 +695,7 @@ internal partial class StreamFontMetrics : FontMetrics
                 tables.MVar,
                 userCoordinates: userCoordinates);
 
-            return new StreamFontMetrics(tables, processor, this.glyphIdCache, this.codePointCache, this.svgGlyphSource, this.source);
+            return new StreamFontMetrics(tables, processor, this.glyphIdCache, this.codePointCache, this.svgGlyphSource, this.Source);
         }
     }
 

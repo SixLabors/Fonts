@@ -353,5 +353,10 @@ public class TextOptions
     /// <summary>
     /// Gets or sets an optional collection of text runs to apply to the body of text.
     /// </summary>
+    /// <remarks>
+    /// Adjacent runs with compatible fonts and shaping settings share joining forms,
+    /// ligatures and kerning. A change of decoration alone does not interrupt shaping.
+    /// A cluster that spans several runs takes the style of its first logical grapheme.
+    /// </remarks>
     public IReadOnlyList<TextRun> TextRuns { get; set; } = Array.Empty<TextRun>();
 }

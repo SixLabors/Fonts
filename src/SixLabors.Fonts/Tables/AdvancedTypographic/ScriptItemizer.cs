@@ -30,18 +30,19 @@ internal static class ScriptItemizer
     /// </para>
     /// </summary>
     /// <param name="buffer">The glyph shaping buffer.</param>
+    /// <param name="fontMetrics">The face that shapes this pass, including a possible fallback face.</param>
     /// <param name="index">The zero-based index of the run's first record, left on its last.</param>
     /// <param name="maxCount">The largest record count a run may reach.</param>
     /// <param name="count">When this method returns, contains the number of records in the run.</param>
     /// <returns>The script and culture shared by the run.</returns>
-    public static ShapingRun ReadRun(ShapingBuffer buffer, ref int index, int maxCount, out int count)
+    public static ShapingRun ReadRun(ShapingBuffer buffer, FontMetrics fontMetrics, ref int index, int maxCount, out int count)
     {
         ShapingRun run = new(buffer, index);
         count = 1;
 
         while (index < buffer.Count - 1)
         {
-            if (!run.TryInclude(buffer, index + 1))
+            if (!run.TryInclude(buffer, fontMetrics, index + 1))
             {
                 break;
             }
@@ -131,7 +132,7 @@ internal static class ScriptItemizer
         for (int i = 0; i < buffer.Count; i++)
         {
             int index = i;
-            ShapingRun run = ReadRun(buffer, ref i, maxCount, out int count);
+            ShapingRun run = ReadRun(buffer, fontMetrics, ref i, maxCount, out int count);
 
             // A font holds its lookups in the horizontal direction of the script.
             // When that direction is not the resolved direction of the run, put
@@ -323,9 +324,10 @@ internal static class ScriptItemizer
         /// Attempts to extend the run through one adjacent shaping record.
         /// </summary>
         /// <param name="buffer">The glyph shaping buffer.</param>
+        /// <param name="fontMetrics">The face that shapes this pass.</param>
         /// <param name="index">The zero-based index immediately after the last record in the run.</param>
         /// <returns><see langword="true"/> when the record belongs to this run.</returns>
-        public bool TryInclude(ShapingBuffer buffer, int index)
+        public bool TryInclude(ShapingBuffer buffer, FontMetrics fontMetrics, int index)
         {
             ref GlyphShapingData data = ref buffer[index];
             CodePoint codePoint = data.CodePoint;
@@ -361,8 +363,25 @@ internal static class ScriptItemizer
 
             if (nextTextRunIndex != this.textRunIndex)
             {
-                // Styling-only TextRun boundaries must not fragment contextual
-                // shaping. Split only when a value consumed by the shaper changes.
+                // Fallback maps the source text without the inline objects.
+                // A placeholder between the runs still separates the letters.
+                if (nextTextRunIndex > this.textRunIndex + 1 && buffer.TextRuns[nextTextRunIndex - 1].Placeholder.HasValue)
+                {
+                    return false;
+                }
+
+                // Fallback can select the same face for two different styles.
+                // Keep separate glyphs when only one letter needs a synthetic style.
+                TextRun previous = buffer.TextRuns[this.textRunIndex];
+                TextRun current = buffer.TextRuns[nextTextRunIndex];
+                if (previous.TextAttributes != current.TextAttributes
+                    || previous.ResolvedFont.Size != current.ResolvedFont.Size
+                    || previous.ResolvedFont.RequestedStyle != current.ResolvedFont.RequestedStyle
+                    || (previous.ResolvedFontWeight != current.ResolvedFontWeight
+                        && GetWeight(previous, fontMetrics) != GetWeight(current, fontMetrics)))
+                {
+                    return false;
+                }
 
                 // Language-system features differ within the same script, so a
                 // culture change is a shaping boundary even when the script matches.
@@ -394,6 +413,24 @@ internal static class ScriptItemizer
 
             this.textRunIndex = nextTextRunIndex;
             return true;
+        }
+
+        /// <summary>
+        /// Gets the weight that still applies after the font has selected its variation coordinates.
+        /// </summary>
+        /// <param name="run">The run that supplies the requested weight.</param>
+        /// <param name="fontMetrics">The face used for this shaping pass.</param>
+        /// <returns>The requested weight or the face weight when the face already supplies it.</returns>
+        private static FontWeight GetWeight(TextRun run, FontMetrics fontMetrics)
+        {
+            // An explicit weight axis and a matching run weight produce the same
+            // outlines. A fallback face can still require synthetic bold.
+            if (run.UsesVariableWeight && fontMetrics.HasSameVariation(run.ResolvedFont.FontMetrics))
+            {
+                return fontMetrics.Description.Weight;
+            }
+
+            return run.ResolvedFontWeight ?? fontMetrics.Description.Weight;
         }
 
         /// <summary>
